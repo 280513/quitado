@@ -201,7 +201,7 @@ button.side-link{background:none;border:0;text-align:left;font:inherit;cursor:po
 @media (max-width:420px){.top .ic[data-act]{width:34px}}
 
 .mshort{display:none}
-.imp-cta{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px dashed var(--accent-soft);color:var(--ink);cursor:pointer;font:inherit;padding:14px 16px}
+.imp-cta{display:flex;flex-direction:row;align-items:center;gap:12px;width:100%;text-align:left;border:1px dashed var(--accent-soft);color:var(--ink);cursor:pointer;font:inherit;padding:14px 16px}
 .imp-cta b{display:block;font:var(--text-heading)}
 .imp-cta .cap{display:block}
 .imp-cta .imp-ic{width:36px;height:36px;border-radius:50%;background:var(--accent-tint);color:var(--accent);display:grid;place-items:center;font-size:18px;flex:none}
