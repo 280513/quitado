@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Quitado</title>
+<meta name="description" content="Suas contas, cartões e metas em um só lugar.">
+<meta name="theme-color" content="#2e4bff">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="login" class="login" hidden>
+  <div class="login-box">
+    <div class="logo" aria-hidden="true">Q</div>
+    <h1>Quitado</h1>
+    <p class="cap">Suas contas, cartões e metas em um só lugar.</p>
+    <form id="fEmail">
+      <label for="email">Seu e-mail</label>
+      <input id="email" class="q-field" type="email" autocomplete="email" required placeholder="voce@email.com">
+      <button class="q-btn q-btn--primary full" type="submit">Receber código de acesso</button>
+    </form>
+    <form id="fCodigo" hidden>
+      <p class="cap" id="codMsg"></p>
+      <label for="codigo">Código do e-mail</label>
+      <input id="codigo" class="q-field code" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required placeholder="000000">
+      <button class="q-btn q-btn--primary full" type="submit">Entrar</button>
+      <button class="q-btn q-btn--ghost full" type="button" id="trocaEmail">Usar outro e-mail</button>
+    </form>
+    <p class="cap err" id="loginErr"></p>
+  </div>
+</div>
+
+<div id="app" class="app" hidden>
+  <aside class="side">
+    <div class="brand"><span class="logo sm" aria-hidden="true">Q</span>Quitado</div>
+    <nav class="nav" id="nav">
+      <a href="#inicio" data-v="inicio"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Início</span></a>
+      <a href="#contas" data-v="contas"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg><span>Contas</span></a>
+      <a href="#cartoes" data-v="cartoes"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg><span>Cartões</span></a>
+      <a href="#plano" data-v="plano"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Plano</span></a>
+    </nav>
+    <a href="#ajustes" class="side-link">Ajustes</a>
+  </aside>
+
+  <main class="main">
+    <header class="top">
+      <div class="mnav">
+        <button class="ic" id="prev" aria-label="Mês anterior">‹</button>
+        <button class="mes" id="mesBtn" aria-label="Voltar para o mês atual"><span id="mes">Janeiro 2027</span></button>
+        <button class="ic" id="next" aria-label="Próximo mês">›</button>
+      </div>
+      <div class="sync" id="sync"><i></i><span>Modo local</span></div>
+      <a href="#ajustes" class="ic gear" aria-label="Ajustes"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></a>
+    </header>
+
+    <section id="v-inicio" class="view"></section>
+    <section id="v-contas" class="view" hidden></section>
+    <section id="v-cartoes" class="view" hidden></section>
+    <section id="v-plano" class="view" hidden></section>
+    <section id="v-ajustes" class="view" hidden></section>
+  </main>
+
+  <button class="q-fab fab" id="fab" aria-label="Lançar">+</button>
+  <nav class="q-tabs tabs" id="tabs">
+    <a href="#inicio" data-v="inicio"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Início</a>
+    <a href="#contas" data-v="contas"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>Contas</a>
+    <a href="#cartoes" data-v="cartoes"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>Cartões</a>
+    <a href="#plano" data-v="plano"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Plano</a>
+  </nav>
+</div>
+
+<dialog id="sheet" class="sheet"><form id="sform" method="dialog"></form></dialog>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/seed.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+.DS_Store
+Thumbs.db
+# dados pessoais: nunca publicar
+meu-plano-*.json
+*.xlsx
