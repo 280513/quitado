@@ -195,3 +195,7 @@ button.hrow.ent .l{color:var(--ink);font-weight:600}
 
 #smodo button{font-size:13px;padding:0 6px;line-height:1.15}
 #itipo{margin-top:12px}
+
+button.side-link{background:none;border:0;text-align:left;font:inherit;cursor:pointer}
+.side-link + .side-link{margin-top:0}
+@media (max-width:420px){.top .ic[data-act]{width:34px}}
