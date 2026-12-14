@@ -510,7 +510,7 @@ function semear(SEED) {
   (SEED.cartoes || []).forEach(k => { if (!D.cartoes.some(x => norm(x.nome) === norm(k.nome))) grava('cartoes', { id: uid(), nome: k.nome, fechamento: k.fechamento, vencimento: k.vencimento, estimativa: k.estimativa, ordem: k.ordem }); });
   let n = 0, pulou = 0;
   SEED.contas.forEach(c => { if (existe(c)) { pulou++; return; } n++; grava('contas', { id: uid(), nome: c.nome, grupo: c.grupo, dia: c.dia, valor: c.valor, inicio: c.inicio, fim: c.fim, valores: c.valores || {}, ordem: c.ordem }); });
-  const aj = { ...D.ajustes, iniciado: true }; if (SEED.envelopes) aj.envelopes = SEED.envelopes; if (SEED.guia) aj.guia = SEED.guia; gravaAjustes(aj);
+  const aj = { ...D.ajustes, iniciado: true }; if (SEED.envelopes) aj.envelopes = SEED.envelopes; if (SEED.guia) aj.guia = SEED.guia; if (SEED.notas) aj.notas = { ...(aj.notas || {}), ...SEED.notas }; if (SEED.alvoBalao) aj.alvoBalao = SEED.alvoBalao; gravaAjustes(aj);
   const ms = SEED.contas.map(c => c.inicio).sort(); M = SEED.tipo === 'acrescimo' && ms[0] ? ms[0] : mesInicial();
   location.hash = '#inicio'; render(); toast(`${SEED.descricao || 'Plano'} carregado: ${n} contas${pulou ? ` (${pulou} já existiam)` : ''}`);
 }
