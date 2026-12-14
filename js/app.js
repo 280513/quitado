@@ -407,13 +407,18 @@ function invForm(i) {
   pickChips('idest', 'data-d');
   if (i) $('#idel').onclick = () => { if ($('#idel').dataset.ok) { salvaInvs(invs().filter(y => y.id !== i.id)); sheet.close(); toast('Investimento excluído'); } else { $('#idel').dataset.ok = 1; $('#idel').textContent = 'Excluir com o histórico?'; } };
 }
+function gravaMovInv(i, tipo, v, data) {
+  const l = invs().slice(), x = l.findIndex(y => y.id === i.id); if (x < 0) return;
+  const saldo = r2(tipo === 'aplicar' ? +i.saldo + v : tipo === 'resgatar' ? +i.saldo - v : v);
+  const mov = { id: uid(), tipo, valor: v, data }; if (tipo === 'saldo') mov.rend = r2(v - (+i.saldo || 0));
+  l[x] = { ...i, saldo, atualizado: data, movs: [...(i.movs || []), mov] }; salvaInvs(l);
+  toast(tipo === 'saldo' ? `${i.nome}: saldo ${brl(saldo)}` : `${i.nome}: ${tipo === 'aplicar' ? 'aplicado' : 'resgatado'} ${brl(v)} · ${tipo === 'aplicar' ? 'saiu da' : 'voltou para a'} sobra de ${MESES[+data.slice(5, 7) - 1].toLowerCase()}`);
+}
 function invMov(i, tipo) {
   const tit = { aplicar: 'Aplicar', resgatar: 'Resgatar', saldo: 'Atualizar saldo' }[tipo];
   abre(`<h2>${tit} · ${esc(i.nome)}</h2><p class="cap">Saldo atual ${brl(i.saldo)}${tipo === 'saldo' ? '. Digite o saldo que aparece no app do banco: a diferença entra como rendimento.' : ''}</p><label for="mv">${tipo === 'saldo' ? 'Saldo hoje' : 'Valor'}</label><input id="mv" class="q-field money" inputmode="decimal" value="${tipo === 'saldo' ? fmtIn(i.saldo) : ''}" placeholder="0,00" autofocus><label for="md">Data</label><input id="md" class="q-field" type="date" value="${iso(hoje)}">`,
     () => { const v = num($('#mv').value); if (v === null || v < 0) return false; const data = $('#md').value || iso(hoje), l = invs().slice(), x = l.findIndex(y => y.id === i.id);
-      const saldo = r2(tipo === 'aplicar' ? +i.saldo + v : tipo === 'resgatar' ? +i.saldo - v : v);
-      const mov = { id: uid(), tipo, valor: v, data }; if (tipo === 'saldo') mov.rend = r2(v - (+i.saldo || 0));
-      l[x] = { ...i, saldo, atualizado: data, movs: [...(i.movs || []), mov] }; salvaInvs(l); toast(`${i.nome}: saldo ${brl(saldo)}`); }, tit);
+      gravaMovInv(i, tipo, v, data); }, tit);
 }
 
 /* ---------- folha (dialog) ---------- */
@@ -461,8 +466,18 @@ function salvaCompra(c) {
 function novoLancamento() {
   let modo = D.cartoes.length ? 'compra' : 'conta';
   const desenha = () => {
-    const seg = `<div class="seg" id="smodo">${[['compra', 'Compra no cartão'], ['conta', 'Conta'], ['entrada', 'Entrada']].map(([k, n]) => `<button type="button" data-m="${k}" aria-pressed="${modo === k}">${n}</button>`).join('')}</div>`;
+    const seg = `<div class="seg" id="smodo">${[['compra', 'Compra no cartão'], ['conta', 'Conta'], ['entrada', 'Entrada'], ...(invs().length ? [['invest', 'Investimento']] : [])].map(([k, n]) => `<button type="button" data-m="${k}" aria-pressed="${modo === k}">${n}</button>`).join('')}</div>`;
     if (modo === 'compra') { const f = formCompra(); abre(`<h2>Lançar compra</h2>${seg}` + f.html, () => salvaCompra(f.c), 'Lançar'); ligaCompra(f.c, true); }
+    else if (modo === 'invest') { const l = invs(), n = (D.ajustes.notas || {})[M], suj = k => n ? (n.itens.find(x => x.k === k && !/^Resgatar/.test(x.t)) || {}).v : 0;
+      const dt = M === MES_HOJE ? iso(hoje) : `${M}-05`, pri = l.find(i => i.destino === 'reserva') || l[0];
+      abre(`<h2>Lançar investimento</h2>${seg}<p class="cap">O valor aplicado sai da sobra de ${esc(nomeMes(M).toLowerCase())}. O resgate volta para ela.</p>
+        <label>Onde</label><div class="chips wrap" id="iinv">${l.map(i => `<button type="button" class="q-chip" data-i="${esc(i.id)}" data-s="${suj(i.destino) || ''}" aria-pressed="${i === pri}">${esc(i.nome)}${i.destino !== 'livre' ? ' · ' + esc(DEST[i.destino].replace(' de emergência', '')) : ''}</button>`).join('')}</div>
+        <div class="seg" id="itipo"><button type="button" data-t="aplicar" aria-pressed="true">Aplicar</button><button type="button" data-t="resgatar" aria-pressed="false">Resgatar</button></div>
+        <label for="iv">Valor</label><input id="iv" class="q-field money" inputmode="decimal" placeholder="R$ 0,00" value="${suj(pri.destino) ? fmtIn(suj(pri.destino)) : ''}" autofocus><p class="cap" id="isug">${suj(pri.destino) ? 'Sugestão do mês pela divisão da sobra' : ''}</p>
+        <label for="idt">Data</label><input id="idt" class="q-field" type="date" value="${dt}">`,
+        () => { const i = l.find(x => x.id === $('#iinv').dataset.v), v = num($('#iv').value); if (!i || v === null || v <= 0) return false; gravaMovInv(i, $('#itipo').dataset.v || 'aplicar', v, $('#idt').value || dt); }, 'Lançar');
+      pickChips('iinv', 'data-i'); pickChips('itipo', 'data-t');
+      $('#iinv').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b && $('#itipo').dataset.v !== 'resgatar') { $('#iv').value = b.dataset.s ? fmtIn(+b.dataset.s) : ''; $('#isug').textContent = b.dataset.s ? 'Sugestão do mês pela divisão da sobra' : ''; } }); }
     else { const f = formConta(null, modo === 'entrada' ? 'entrada' : 'outros'); abre(`<h2>${modo === 'entrada' ? 'Lançar entrada' : 'Lançar conta'}</h2>${seg}` + f, () => salvaConta(null), 'Lançar'); }
     $('#smodo').onclick = e => { const b = e.target.closest('[data-m]'); if (b) { modo = b.dataset.m; sheet.close(); desenha(); } };
   };
@@ -472,7 +487,7 @@ function formConta(c, grupo) {
   const v = c ? valorDe(c, M) : '';
   return `<label for="kv">Valor${c ? ' a partir de ' + esc(nomeMes(M).toLowerCase()) : ''}</label><input id="kv" class="q-field money" inputmode="decimal" placeholder="R$ 0,00" value="${v !== '' ? fmtIn(v) : ''}" ${c ? '' : 'autofocus'} required>
   <label for="kn">Nome</label><input id="kn" class="q-field" value="${esc(c?.nome || '')}" required autocomplete="off">
-  <div class="two"><div><label for="kd">Dia do vencimento</label><input id="kd" class="q-field" inputmode="numeric" value="${c?.dia || 10}"></div><div><label for="kg">Grupo</label><select id="kg" class="q-field">${GRUPOS.filter(g => g[0] !== 'cartoes').map(g => `<option value="${g[0]}"${(c?.grupo || grupo) === g[0] ? ' selected' : ''}>${g[1]}</option>`).join('')}</select></div></div>
+  <div class="two"><div><label for="kd">Dia do vencimento</label><input id="kd" class="q-field" inputmode="numeric" value="${c?.dia || 10}"></div><div><label for="kg">Grupo</label><select id="kg" class="q-field">${GRUPOS.filter(g => g[0] !== 'meta').map(g => `<option value="${g[0]}"${(c?.grupo || grupo) === g[0] ? ' selected' : ''}>${g[1]}</option>`).join('')}</select></div></div>
   <label for="kr">Repete</label><select id="kr" class="q-field"><option value="sempre"${c && !c.fim ? ' selected' : ''}>Todo mês, sem data para acabar</option><option value="mes"${!c || (c.fim && c.fim === c.inicio) ? ' selected' : ''}>Só em ${esc(nomeMes(c?.inicio || M).toLowerCase())}</option>${c && c.fim && c.fim !== c.inicio ? `<option value="ate" selected>Até ${esc(nomeMes(c.fim).toLowerCase())}</option>` : ''}<option value="parar">Termina em ${esc(nomeMes(M).toLowerCase())}</option></select>`;
 }
 function salvaConta(c) {
