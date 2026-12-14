@@ -122,7 +122,7 @@ function parcelasDe(compra) {
   return out;
 }
 const todasParcelas = () => D.compras.flatMap(parcelasDe);
-const planoIni = () => D.contas.map(c => c.inicio).sort()[0] || '';
+const planoIni = () => D.contas.filter(c => c.fim !== c.inicio).map(c => c.inicio).sort()[0] || '';
 function faturaDe(cartao, m) {
   const ps = todasParcelas().filter(p => p.compra.cartao_id === cartao.id && p.mes === m);
   const lancado = r2(ps.reduce((s, p) => s + p.valor, 0));
@@ -240,7 +240,7 @@ function metas() {
 function vInicio() {
   const el = $('#v-inicio');
   if (!D.contas.length && !D.cartoes.length) {
-    el.innerHTML = `<div class="info"><h2 style="font:var(--text-title);font-size:22px">Bem-vindo ao Quitado</h2><p>Carregue o arquivo do seu plano (meu-plano-2027.json, na pasta do Quitado no computador) ou comece do zero.</p><div class="acts" style="justify-content:flex-start"><label class="q-btn q-btn--primary" for="planoArq">Carregar meu plano</label><input type="file" id="planoArq" accept=".json,application/json" hidden><button class="q-btn" data-act="zero">Começar do zero</button></div><p class="cap err" id="planoErr"></p></div>`;
+    el.innerHTML = `<div class="info"><h2 style="font:var(--text-title);font-size:22px">Bem-vindo ao Quitado</h2><p>Carregue o arquivo do seu plano (meu-plano-2027.json, na pasta do Quitado no computador) ou comece do zero.</p><div class="acts" style="justify-content:flex-start"><label class="q-btn q-btn--primary" for="planoArq">Carregar meu plano</label><input type="file" id="planoArq" class="planoArq" accept=".json,application/json" hidden><button class="q-btn" data-act="zero">Começar do zero</button></div><p class="cap err" id="planoErr"></p></div>`;
     return;
   }
   const r = totais(M), ult = [...D.compras].sort((a, b) => (b.data + b.updated_at).localeCompare(a.data + a.updated_at)).slice(0, 5);
@@ -295,7 +295,7 @@ function vAjustes() {
   <div class="q-card"><h2>Cartões</h2><p class="sub">Fechamento e vencimento decidem em qual fatura cada compra cai</p>${D.cartoes.map(k => `<div class="row"><div><button class="n" data-act="cartao" data-id="${esc(k.id)}">${esc(k.nome)}</button><div class="cap">Fecha dia ${k.fechamento} · vence dia ${k.vencimento} · estimativa ${brl0(k.estimativa)}</div></div><span></span><button class="q-btn q-btn--ghost sm" data-act="cartao" data-id="${esc(k.id)}">Editar</button></div>`).join('')}<button class="q-btn sm" data-act="novoCartao">Adicionar cartão</button></div>
   <div class="q-card"><h2>Envelopes do cartão</h2><p class="sub">Teto por mês para cada categoria. Zero = sem teto.</p>${CATS.map(([k, n]) => `<div class="hrow" style="grid-template-columns:minmax(0,1fr) 130px"><label for="env-${k}" class="l">${n}</label><input class="q-field" id="env-${k}" data-env="${k}" inputmode="decimal" value="${fmtIn(e[k] || 0)}"></div>`).join('')}</div>
   <div class="q-card"><h2>Aparência</h2><div class="seg" id="tema">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, n]) => `<button type="button" data-tema="${k}" aria-pressed="${tema === k}">${n}</button>`).join('')}</div></div>
-  <div class="q-card"><h2>Dados</h2><p class="sub">${sb ? (user ? 'Conectado como ' + esc(user.email) : '') : 'Modo local: os dados ficam só neste aparelho até o Supabase ser configurado.'}</p><div class="acts" style="justify-content:flex-start"><button class="q-btn q-btn--primary" data-act="excel">Baixar Excel</button>${user ? '<button class="q-btn" data-act="sair">Sair</button>' : ''}</div><p class="cap">Categorias aprendidas: ${Object.keys(D.ajustes.regras || {}).length}</p></div>`;
+  <div class="q-card"><h2>Dados</h2><p class="sub">${sb ? (user ? 'Conectado como ' + esc(user.email) : '') : 'Modo local: os dados ficam só neste aparelho até o Supabase ser configurado.'}</p><div class="acts" style="justify-content:flex-start"><button class="q-btn q-btn--primary" data-act="excel">Baixar Excel</button><label class="q-btn" for="planoArq2">Adicionar meses de um arquivo</label><input type="file" id="planoArq2" class="planoArq" accept=".json,application/json" hidden>${user ? '<button class="q-btn" data-act="sair">Sair</button>' : ''}</div><p class="cap">Categorias aprendidas: ${Object.keys(D.ajustes.regras || {}).length}</p></div>`;
 }
 
 /* ---------- folha (dialog) ---------- */
@@ -482,16 +482,19 @@ document.addEventListener('click', e => {
 $('#fab').onclick = novoLancamento;
 document.addEventListener('change', e => { const i = e.target; if (i.dataset.env) { const v = num(i.value); if (v === null) return; gravaAjustes({ ...D.ajustes, envelopes: { ...env(), [i.dataset.env]: v } }); toast('Envelope atualizado'); } });
 document.addEventListener('change', async e => {
-  if (e.target.id !== 'planoArq' || !e.target.files[0]) return;
+  if (!e.target.classList.contains('planoArq') || !e.target.files[0]) return;
   try { const P = JSON.parse(await e.target.files[0].text()); if (P.app !== 'quitado' || !Array.isArray(P.contas)) throw 0; semear(P); }
-  catch (_) { $('#planoErr').textContent = 'Esse arquivo não é um plano do Quitado.'; }
+  catch (_) { toast('Esse arquivo não é um plano do Quitado'); }
+  e.target.value = '';
 });
 function semear(SEED) {
-  const ids = {};
-  SEED.cartoes.forEach(k => { const id = uid(); ids[k.k] = id; grava('cartoes', { id, nome: k.nome, fechamento: k.fechamento, vencimento: k.vencimento, estimativa: k.estimativa, ordem: k.ordem }); });
-  SEED.contas.forEach(c => grava('contas', { id: uid(), nome: c.nome, grupo: c.grupo, dia: c.dia, valor: c.valor, inicio: c.inicio, fim: c.fim, valores: c.valores, ordem: c.ordem }));
-  gravaAjustes({ ...D.ajustes, envelopes: SEED.envelopes, guia: SEED.guia || null, iniciado: true });
-  M = mesInicial(); render(); toast('Plano carregado');
+  const existe = c => D.contas.some(x => norm(x.nome) === norm(c.nome) && x.inicio === c.inicio && (x.fim || '') === (c.fim || ''));
+  (SEED.cartoes || []).forEach(k => { if (!D.cartoes.some(x => norm(x.nome) === norm(k.nome))) grava('cartoes', { id: uid(), nome: k.nome, fechamento: k.fechamento, vencimento: k.vencimento, estimativa: k.estimativa, ordem: k.ordem }); });
+  let n = 0, pulou = 0;
+  SEED.contas.forEach(c => { if (existe(c)) { pulou++; return; } n++; grava('contas', { id: uid(), nome: c.nome, grupo: c.grupo, dia: c.dia, valor: c.valor, inicio: c.inicio, fim: c.fim, valores: c.valores || {}, ordem: c.ordem }); });
+  const aj = { ...D.ajustes, iniciado: true }; if (SEED.envelopes) aj.envelopes = SEED.envelopes; if (SEED.guia) aj.guia = SEED.guia; gravaAjustes(aj);
+  const ms = SEED.contas.map(c => c.inicio).sort(); M = SEED.tipo === 'acrescimo' && ms[0] ? ms[0] : mesInicial();
+  location.hash = '#inicio'; render(); toast(`${SEED.descricao || 'Plano'} carregado: ${n} contas${pulou ? ` (${pulou} já existiam)` : ''}`);
 }
 function aplicaTema() { const t = LS('tema') || 'auto'; if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t; }
 
