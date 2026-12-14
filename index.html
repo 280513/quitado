@@ -13,8 +13,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="css/tokens.css?v=16">
-<link rel="stylesheet" href="css/app.css?v=16">
+<link rel="stylesheet" href="css/tokens.css?v=17">
+<link rel="stylesheet" href="css/app.css?v=17">
 </head>
 <body>
 <div id="login" class="login" hidden>
@@ -25,7 +25,9 @@
     <form id="fEmail">
       <label for="email">Seu e-mail</label>
       <input id="email" class="q-field" type="email" autocomplete="email" required placeholder="voce@email.com">
-      <button class="q-btn q-btn--primary full" type="submit">Receber link de acesso</button>
+      <label for="senha">Senha <span class="cap">(se você já criou uma)</span></label>
+      <input id="senha" class="q-field" type="password" autocomplete="current-password" placeholder="Deixe em branco para receber o link">
+      <button class="q-btn q-btn--primary full" type="submit" id="btEntrar">Receber link de acesso</button>
     </form>
     <form id="fCodigo" hidden>
       <p class="cap" id="codMsg"></p>
@@ -84,8 +86,8 @@
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
-<script src="js/config.js?v=16"></script>
-<script src="js/seed.js?v=16"></script>
-<script src="js/app.js?v=16"></script>
+<script src="js/config.js?v=17"></script>
+<script src="js/seed.js?v=17"></script>
+<script src="js/app.js?v=17"></script>
 </body>
 </html>

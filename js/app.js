@@ -324,7 +324,7 @@ function vAjustes() {
   <div class="q-card"><h2>Cartões</h2><p class="sub">Fechamento e vencimento decidem em qual fatura cada compra cai</p>${D.cartoes.map(k => `<div class="row"><div><button class="n" data-act="cartao" data-id="${esc(k.id)}">${esc(k.nome)}</button><div class="cap">Fecha dia ${k.fechamento} · vence dia ${k.vencimento} · estimativa ${brl0(k.estimativa)}</div></div><span></span><button class="q-btn q-btn--ghost sm" data-act="cartao" data-id="${esc(k.id)}">Editar</button></div>`).join('')}<button class="q-btn sm" data-act="novoCartao">Adicionar cartão</button></div>
   <div class="q-card"><h2>Envelopes do cartão</h2><p class="sub">Teto por mês para cada categoria. Zero = sem teto.</p>${CATS.map(([k, n]) => `<div class="hrow" style="grid-template-columns:minmax(0,1fr) 130px"><label for="env-${k}" class="l">${n}</label><input class="q-field" id="env-${k}" data-env="${k}" inputmode="decimal" value="${fmtIn(e[k] || 0)}"></div>`).join('')}</div>
   <div class="q-card"><h2>Aparência</h2><div class="seg" id="tema">${[['papel', 'Papel'], ['light', 'Claro'], ['dark', 'Escuro'], ['auto', 'Automático']].map(([k, n]) => `<button type="button" data-tema="${k}" aria-pressed="${tema === k}">${n}</button>`).join('')}</div></div>
-  <div class="q-card"><h2>Dados</h2><p class="sub">${sb ? (user ? 'Conectado como ' + esc(user.email) : '') : 'Modo local: os dados ficam só neste aparelho até o Supabase ser configurado.'}</p><div class="acts" style="justify-content:flex-start"><button class="q-btn q-btn--primary" data-act="excel">Baixar Excel</button><label class="q-btn" for="planoArq2">Adicionar meses de um arquivo</label><input type="file" id="planoArq2" class="planoArq" accept=".json,application/json" hidden>${user ? '<button class="q-btn" data-act="sair">Sair</button>' : ''}</div><p class="cap">Categorias aprendidas: ${Object.keys(D.ajustes.regras || {}).length}</p></div>`;
+  <div class="q-card"><h2>Dados</h2><p class="sub">${sb ? (user ? 'Conectado como ' + esc(user.email) : '') : 'Modo local: os dados ficam só neste aparelho até o Supabase ser configurado.'}</p><div class="acts" style="justify-content:flex-start"><button class="q-btn q-btn--primary" data-act="excel">Baixar Excel</button><label class="q-btn" for="planoArq2">Adicionar meses de um arquivo</label><input type="file" id="planoArq2" class="planoArq" accept=".json,application/json" hidden>${user ? '<button class="q-btn" data-act="senha">Criar ou trocar senha</button><button class="q-btn" data-act="sair">Sair</button>' : ''}</div>${user ? '<p class="cap">Com uma senha você entra no celular ou em outro computador sem esperar o e-mail: na tela de entrada, digite o e-mail e a senha.</p>' : ''}<p class="cap">Categorias aprendidas: ${Object.keys(D.ajustes.regras || {}).length}</p></div>`;
 }
 
 
@@ -766,6 +766,14 @@ document.addEventListener('click', e => {
   if (a === 'tema') { const at = LS('tema') || 'auto', k = TEMAS.findIndex(x => x[0] === at), nx = TEMAS[(k + 1) % TEMAS.length]; LS('tema', nx[0]); aplicaTema(); toast('Tema: ' + nx[1]); if (view === 'ajustes') vAjustes(); }
   if (a === 'zero') { gravaAjustes({ ...D.ajustes, iniciado: true }); formCartao(); }
   if (a === 'sair') sb.auth.signOut().then(() => location.reload());
+  if (a === 'senha') abre(`<h2>Senha de acesso</h2><p class="sub">Use para entrar no celular ou em outro aparelho com o e-mail ${esc(user.email)} e esta senha. Mínimo de 8 caracteres.</p>
+    <label for="nsenha">Nova senha</label><input id="nsenha" class="q-field" type="password" autocomplete="new-password" autofocus>
+    <label for="nsenha2">Repita a senha</label><input id="nsenha2" class="q-field" type="password" autocomplete="new-password"><p class="cap err" id="senhaErr"></p>`, () => {
+      const a1 = $('#nsenha').value, a2 = $('#nsenha2').value;
+      if (a1.length < 8) { $('#senhaErr').textContent = 'Use pelo menos 8 caracteres.'; return false; }
+      if (a1 !== a2) { $('#senhaErr').textContent = 'As duas senhas não são iguais.'; return false; }
+      sb.auth.updateUser({ password: a1 }).then(({ error }) => toast(error ? 'Não deu para salvar a senha: ' + error.message : 'Senha criada. No celular, entre com e-mail e senha.'));
+    }, 'Salvar senha');
 });
 $('#fab').onclick = novoLancamento;
 document.addEventListener('change', e => { const i = e.target; if (i.dataset.env) { const v = num(i.value); if (v === null) return; gravaAjustes({ ...D.ajustes, envelopes: { ...env(), [i.dataset.env]: v } }); toast('Envelope atualizado'); } });
@@ -809,7 +817,12 @@ aplicaTema();
   $('#login').hidden = false;
   sb.auth.onAuthStateChange((ev, s) => { if (s?.user && !user) { user = s.user; LS('ultimoUsuario', { id: user.id, email: user.email }); entra(); } });
   let email = '';
+  $('#senha').oninput = () => { $('#btEntrar').textContent = $('#senha').value ? 'Entrar' : 'Receber link de acesso'; };
   $('#fEmail').onsubmit = async e => { e.preventDefault(); email = $('#email').value.trim(); $('#loginErr').textContent = '';
+    const pw = $('#senha').value;
+    if (pw) { const { data: d, error } = await sb.auth.signInWithPassword({ email, password: pw });
+      if (error) { $('#loginErr').textContent = 'E-mail ou senha não conferem. Se ainda não criou uma senha, deixe o campo em branco e use o link.'; return; }
+      user = d.user; LS('ultimoUsuario', { id: user.id, email: user.email }); return entra(); }
     const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.href.split('#')[0] } });
     if (error) { $('#loginErr').textContent = 'Não deu para enviar o código: ' + error.message; return; }
     $('#fEmail').hidden = true; $('#fCodigo').hidden = false; $('#codMsg').textContent = `Enviamos um link de acesso para ${email}. Abra o e-mail neste aparelho e toque em "Log In". Se o e-mail trouxer um código, digite abaixo.`; $('#codigo').focus(); };
