@@ -690,12 +690,25 @@ async function excel() {
 
     /* Gastos por mês (fórmulas) */
     GM.columns = [{ width: 2 }, { width: 24 }, ...ms.map(() => ({ width: 12 })), { width: 14 }];
-    titulo(GM, 'Gastos por grupo, mês a mês', `Calculado a partir da aba Contas · ${periodo}`, N + 3);
+    titulo(GM, 'Gastos por mês', `Saídas por grupo e o resumo do mês (entradas, investido e sobra), calculados a partir das abas Contas e Investimentos · ${periodo}`, N + 3);
     cab(GM, 4, ['Grupo', ...ms.map(lbl), 'Total']); let q = 4; const L = c => GM.getColumn(c).letter;
     porG.forEach((x, k) => { q++; linha(GM, q, [x.g[1], ...ms.map((m, j) => F(`SUMIFS(${cr('G')},${cr('C')},$B${q},${cr('B')},${L(3 + j)}$4,${cr('J')},"Saída")`, x.vs[j])), F(`SUM(C${q}:${L(N + 2)}${q})`, x.tot)], [null, ...ms.map(() => BRL0), BRL0], k % 2); });
     const q1 = q; q++;
     linha(GM, q, ['Total', ...ms.map((m, j) => F(`SUM(${L(3 + j)}5:${L(3 + j)}${q1})`, r2(porG.reduce((s, x) => s + x.vs[j], 0)))), F(`SUM(${L(N + 3)}5:${L(N + 3)}${q1})`, totS)], [null, ...ms.map(() => BRL0), BRL0], 0);
-    total(GM, q, 2, N + 3);
+    total(GM, q, 2, N + 3); GM.getCell(q, 2).value = 'Total de saídas'; const qS = q;
+    q += 2; GM.getCell(q, 2).value = 'Resumo do mês'; GM.getCell(q, 2).font = font({ size: 14, bold: true }); q++;
+    cab(GM, q, ['', ...ms.map(lbl), 'Total']); const q0 = q + 1;
+    const resumo = [
+      ['Entradas', j => F(`SUMIFS(${cr('G')},${cr('B')},${L(3 + j)}$4,${cr('J')},"Entrada")`, r2(ts[j].ent))],
+      ['Saídas', j => F(`${L(3 + j)}${qS}`, r2(ts[j].sai))],
+      ['Investido', j => F(`SUMIFS(${ir('G')},${ir('C')},${L(3 + j)}$4)`, r2(ts[j].inv))],
+      ['Sobra do mês', j => F(`${L(3 + j)}${q0}-${L(3 + j)}${q0 + 1}-${L(3 + j)}${q0 + 2}`, r2(ts[j].sobra))],
+      ['Sobra acumulada', j => F(j ? `${L(2 + j)}${q0 + 4}+${L(3 + j)}${q0 + 3}` : `${L(3)}${q0 + 3}`, ts[j].acum)]];
+    resumo.forEach(([n, fx], k) => { q++; const tot = k === 4 ? F(`${L(N + 2)}${q}`, ts[N - 1]?.acum || 0) : F(`SUM(C${q}:${L(N + 2)}${q})`, r2(ts.reduce((s, t) => s + [t.ent, t.sai, t.inv, t.sobra][k], 0)));
+      linha(GM, q, [n, ...ms.map((m, j) => fx(j)), tot], [null, ...ms.map(() => BRL0), BRL0], k % 2);
+      if (k === 3) for (let c = 2; c <= N + 3; c++) { const x = GM.getCell(q, c); x.fill = fill(XC.soft); x.font = font({ bold: true, color: { argb: XC.accent } }); x.border = { top: { style: 'medium', color: { argb: XC.accent } } }; }
+      if (k === 0) GM.getCell(q, 2).font = font({ bold: true }); });
+    negRed(GM, `C${q0}:${L(N + 3)}${q}`);
     GM.addConditionalFormatting({ ref: `C5:${L(N + 2)}${q1}`, rules: [{ type: 'colorScale', cfvo: [{ type: 'min' }, { type: 'max' }], color: [{ argb: XC.white }, { argb: 'FF8FA0FF' }] }] });
 
     /* Compras no cartão */
