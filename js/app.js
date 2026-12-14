@@ -148,7 +148,8 @@ function totais(m) {
     const k = i.grupo === 'entrada' ? 'ent' : i.grupo === 'meta' ? 'met' : 'sai';
     r[k] += i.ef; if (i.p) r[k + 'Ok'] += i.ef; else if (k === 'sai') { r.falta += i.prev; r.pend++; }
   }
-  r.sobra = r.ent - r.sai - r.met; return r;
+  r.inv = r2((D.ajustes.investimentos || []).flatMap(i => i.movs || []).filter(x => x.data.slice(0, 7) === m).reduce((s, x) => s + (x.tipo === 'aplicar' ? +x.valor : x.tipo === 'resgatar' ? -x.valor : 0), 0));
+  r.sobra = r.ent - r.sai - r.met - r.inv; return r;
 }
 const env = () => ({ ...SEED.envelopes, ...(D.ajustes.envelopes || {}) });
 function sugereCat(desc) {
@@ -195,9 +196,10 @@ function rowItem(i) {
     (i.p ? `<button class="tag" data-act="desfazer" data-ref="${esc(i.ref)}">${g[3]} ✓</button>` : `<button class="q-btn q-btn--primary sm" data-act="pagar" data-ref="${esc(i.ref)}">${g[2]}</button>`) + `</div>`;
 }
 function hero(r) {
-  return `<div class="hero"><span class="lbl">Sobra prevista de ${esc(MESES[+M.slice(5) - 1].toLowerCase())}</span><span class="big${r.sobra < 0 ? '' : ''}">${brl(r.sobra)}</span>
+  return `<div class="hero"><span class="lbl">Sobra ${r.inv > 0 ? 'livre' : 'prevista'} de ${esc(MESES[+M.slice(5) - 1].toLowerCase())}</span><span class="big${r.sobra < 0 ? '' : ''}">${brl(r.sobra)}</span>
   <span class="lbl">${r.pend ? `Faltam ${r.pend} contas · ${brl0(r.falta)} a pagar` : 'Todas as contas do mês pagas'}</span>
   ${(a => a ? `<div class="acum"><span>Saldo acumulado<br><small>soma das sobras de ${esc(curto(a.ini).toLowerCase())}/${a.ini.slice(2, 4)} até ${esc(curto(M).toLowerCase())}/${M.slice(2, 4)}</small></span><b>${brl(a.v)}</b></div>` : '')(saldoAcum())}
+  ${r.inv ? `<span class="lbl">${r.inv > 0 ? `Já descontados ${brl(r.inv)} aplicados nos investimentos` : `Inclui ${brl(-r.inv)} resgatados dos investimentos`}</span>` : ''}
   <div class="stats">${[['Recebido', r.entOk, r.ent], ...(r.met ? [['Separado', r.metOk, r.met]] : []), ['Pago', r.saiOk, r.sai]].map(([t, a, b]) => `<div><span>${t}</span><b>${brl0(a)}</b><span>de ${brl0(b)}</span><div class="q-bar"><i style="width:${pct(a, b)}%"></i></div></div>`).join('')}</div></div>`;
 }
 function vencendo() {
@@ -313,6 +315,7 @@ function vPlano() {
   <div class="cols">${planoSobra(ano)}${metas()}${grafFaturas()}<div class="span">${grafSobra(meses)}</div></div>
   <p class="sec">Guia financeiro · toque para abrir</p>
   ${(D.ajustes.guia || GUIA).map(([t, h], i) => `<details class="q-card prose" data-k="guia${i}"${abertos.has('guia' + i) ? ' open' : ''}><summary><b>${t}</b><span></span></summary><div class="in">${h}</div></details>`).join('')}
+  <div class="q-card"><h2>Planilha do ano</h2><p class="sub">Excel com painel de KPIs, mês a mês, gastos por grupo, todas as contas, compras no cartão e investimentos, nas cores do app.</p><div class="acts" style="justify-content:flex-start"><button class="q-btn q-btn--primary" data-act="excel">Baixar planilha</button></div></div>
   <p class="cap">Orientações gerais de organização financeira, não recomendação de investimento personalizada.</p>`;
 }
 function vAjustes() {
@@ -551,23 +554,106 @@ function importar() {
 }
 
 /* ---------- excel ---------- */
+const XC = { ink: 'FF0F1A3A', accent: 'FF2E4BFF', soft: 'FFDCE2FF', card: 'FFF5F2EC', line: 'FFE5E0D6', neg: 'FFC2410C', grey: 'FF5B6275', white: 'FFFFFFFF' };
 async function excel() {
   toast('Preparando a planilha…');
   try {
-    if (!window.XLSX) await new Promise((ok, er) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; s.onload = ok; s.onerror = er; document.head.appendChild(s); });
-    const X = window.XLSX, wb = X.utils.book_new(), ano = M.slice(0, 4), ms = Array.from({ length: 12 }, (_, i) => `${ano}-${String(i + 1).padStart(2, '0')}`);
-    const refs = new Map(); ms.forEach(m => itens(m).forEach(i => refs.set(i.ref, i)));
-    const fl = [['Item', 'Grupo', 'Dia', ...MESES, 'Total']];
-    for (const [ref, i0] of [...refs].sort((a, b) => GRUPOS.indexOf(G(a[1].grupo)) - GRUPOS.indexOf(G(b[1].grupo)))) {
-      const vs = ms.map(m => itens(m).find(x => x.ref === ref)?.ef || 0); fl.push([i0.nome, G(i0.grupo)[1], i0.dia, ...vs.map(r2), r2(vs.reduce((a, b) => a + b, 0))]);
-    }
-    fl.push([]); const ts = ms.map(totais);
-    [['Entradas', 'ent'], ['Saídas', 'sai'], ['Metas', 'met'], ['Sobra', 'sobra']].forEach(([n, k]) => fl.push([n, '', '', ...ts.map(t => r2(t[k])), r2(ts.reduce((s, t) => s + t[k], 0))]));
-    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(fl), 'Fluxo ' + ano);
-    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['Data', 'Cartão', 'Descrição', 'Categoria', 'Valor', 'Parcelas', 'Fatura'], ...D.compras.slice().sort((a, b) => a.data.localeCompare(b.data)).map(c => [c.data, D.cartoes.find(k => k.id === c.cartao_id)?.nome || '', c.descricao, CAT(c.categoria)[1], +c.valor, +c.parcelas, c.fatura || faturaBase(D.cartoes.find(k => k.id === c.cartao_id) || { fechamento: 1, vencimento: 10 }, c.data)])]), 'Compras');
-    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['Mês', 'Item', 'Valor pago', 'Data'], ...D.pagamentos.slice().sort((a, b) => a.mes.localeCompare(b.mes)).map(p => { const [t, id] = p.ref.split(':'); const n = t === 'conta' ? D.contas.find(c => c.id === id)?.nome : 'Fatura ' + (D.cartoes.find(k => k.id === id)?.nome || ''); return [p.mes, n || '', +p.valor, p.data]; })]), 'Pagamentos');
-    X.writeFile(wb, `Quitado_${ano}_${iso(hoje)}.xlsx`);
-  } catch (e) { toast('Não deu para gerar a planilha agora'); }
+    if (!window.ExcelJS) await new Promise((ok, er) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js'; s.onload = ok; s.onerror = er; document.head.appendChild(s); });
+    const ini = D.contas.map(c => c.inicio).sort()[0] || M, fimN = Object.keys(D.ajustes.notas || {}).sort().pop(), fim = [fimN, `${M.slice(0, 4)}-12`].filter(Boolean).sort().pop();
+    const ms = []; for (let m = ini; m <= fim; m = addM(m, 1)) ms.push(m);
+    const lbl = m => `${curto(m)}/${m.slice(2, 4)}`, periodo = `${lbl(ms[0]).toLowerCase()} a ${lbl(ms[ms.length - 1]).toLowerCase()}`;
+    const wb = new ExcelJS.Workbook(); wb.creator = 'Quitado'; wb.created = new Date();
+    const BRL = '"R$" #,##0.00;-"R$" #,##0.00', BRL0 = '"R$" #,##0;-"R$" #,##0', PCT = '0%';
+    const font = (o = {}) => ({ name: 'Calibri', size: 11, color: { argb: XC.ink }, ...o });
+    const fill = c => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: c } });
+    const borda = { bottom: { style: 'thin', color: { argb: XC.line } } };
+    const titulo = (ws, txt, sub, ate) => {
+      ws.mergeCells(1, 2, 1, ate); ws.mergeCells(2, 2, 2, ate);
+      const t = ws.getCell(1, 2); t.value = txt; t.font = font({ size: 20, bold: true, color: { argb: XC.white } });
+      const u = ws.getCell(2, 2); u.value = sub; u.font = font({ size: 10, color: { argb: 'FFC9CFE8' } });
+      for (let r = 1; r <= 2; r++) for (let c = 1; c <= ate + 1; c++) ws.getCell(r, c).fill = fill(XC.ink);
+      ws.getRow(1).height = 34; ws.getRow(2).height = 20; t.alignment = { vertical: 'middle' };
+    };
+    const cab = (ws, row, cols, c0 = 2) => { cols.forEach((h, k) => { const c = ws.getCell(row, c0 + k); c.value = h; c.font = font({ bold: true, color: { argb: XC.white } }); c.fill = fill(XC.accent); c.alignment = { vertical: 'middle', horizontal: k ? 'right' : 'left', wrapText: true }; }); ws.getRow(row).height = 24; };
+    const linha = (ws, row, vals, fmts, zebra, c0 = 2) => vals.forEach((v, k) => { const c = ws.getCell(row, c0 + k); c.value = v; c.font = font(typeof v === 'number' && v < 0 ? { color: { argb: XC.neg } } : {}); if (fmts[k]) c.numFmt = fmts[k]; if (zebra) c.fill = fill(XC.card); c.border = borda; c.alignment = { vertical: 'middle', horizontal: typeof v === 'number' ? 'right' : 'left' }; });
+    const ts = ms.map(m => ({ m, ...totais(m) })); let ac = 0; ts.forEach(t => { ac += t.sobra; t.acum = r2(ac); });
+    const soma = k => r2(ts.reduce((s, t) => s + t[k], 0));
+    const tudo = ms.flatMap(m => itens(m).map(i => ({ m, ...i })));
+    const grupos = GRUPOS.filter(g => !['entrada', 'meta'].includes(g[0]) && tudo.some(i => G(i.grupo) === g));
+    const porG = grupos.map(g => ({ g, vs: ms.map(m => r2(tudo.filter(i => i.m === m && G(i.grupo) === g).reduce((s, i) => s + i.ef, 0))) })).map(x => ({ ...x, tot: r2(x.vs.reduce((a, b) => a + b, 0)) })).sort((a, b) => b.tot - a.tot);
+    const saidas = tudo.filter(i => !['entrada', 'meta'].includes(i.grupo)), pagas = saidas.filter(i => i.p).length;
+    const invHoje = r2(invs().reduce((s, i) => s + (+i.saldo || 0), 0));
+
+    /* Painel */
+    const P = wb.addWorksheet('Painel', { views: [{ showGridLines: false }], pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+    P.columns = [{ width: 2 }, ...Array.from({ length: 12 }, () => ({ width: 15 })), { width: 2 }];
+    titulo(P, 'Quitado · Fluxo de caixa', `Período de ${periodo} · gerado em ${iso(hoje).split('-').reverse().join('/')}`, 13);
+    const kpis = [['Entradas no período', soma('ent'), 'Tudo o que entrou'], ['Saídas no período', soma('sai'), `${pagas} de ${saidas.length} contas pagas`], ['Investido no período', soma('inv'), 'Aplicações menos resgates'],
+      ['Sobra livre', soma('sobra'), 'Entradas − saídas − investido'], ['Saldo nos investimentos', invHoje, 'Hoje, nos bancos'], ['Maior gasto', porG[0]?.tot || 0, porG[0] ? porG[0].g[1] : '']];
+    kpis.forEach(([t, v, n], k) => { const c0 = 2 + k * 2;
+      [[4, t, font({ size: 9, bold: true, color: { argb: XC.grey } })], [5, v, font({ size: 18, bold: true, color: { argb: v < 0 ? XC.neg : k === 3 ? XC.accent : XC.ink } })], [6, n, font({ size: 9, color: { argb: XC.grey } })]].forEach(([r, val, f]) => {
+        P.mergeCells(r, c0, r, c0 + 1); const c = P.getCell(r, c0); c.value = val; c.font = f; if (r === 5) c.numFmt = BRL0; c.alignment = { vertical: 'middle', indent: 1 };
+        for (const cc of [c0, c0 + 1]) { const x = P.getCell(r, cc); x.fill = fill(k === 3 ? XC.soft : XC.card); x.border = { left: cc === c0 ? { style: 'thick', color: { argb: k === 3 ? XC.accent : XC.white } } : undefined, right: { style: 'thin', color: { argb: XC.white } } }; }
+      }); });
+    P.getRow(4).height = 22; P.getRow(5).height = 30; P.getRow(6).height = 18;
+    let r = 8; P.getCell(r, 2).value = 'Mês a mês'; P.getCell(r, 2).font = font({ size: 14, bold: true }); r++;
+    cab(P, r, ['Mês', 'Entradas', 'Saídas', 'Investido', 'Sobra livre', 'Saldo acumulado', '% gasto']); const r0 = r + 1;
+    ts.forEach((t, k) => linha(P, ++r, [lbl(t.m), r2(t.ent), r2(t.sai), r2(t.inv), r2(t.sobra), t.acum, t.ent ? t.sai / t.ent : 0], [null, BRL, BRL, BRL, BRL, BRL, PCT], k % 2));
+    r++; linha(P, r, ['Total', soma('ent'), soma('sai'), soma('inv'), soma('sobra'), ts[ts.length - 1]?.acum || 0, soma('ent') ? soma('sai') / soma('ent') : 0], [null, BRL, BRL, BRL, BRL, BRL, PCT], 0);
+    for (let c = 2; c <= 8; c++) { const x = P.getCell(r, c); x.font = font({ bold: true, color: { argb: typeof x.value === 'number' && x.value < 0 ? XC.neg : XC.ink } }); x.border = { top: { style: 'medium', color: { argb: XC.ink } } }; }
+    P.addConditionalFormatting({ ref: `D${r0}:D${r - 1}`, rules: [{ type: 'dataBar', cfvo: [{ type: 'min' }, { type: 'max' }], color: { argb: 'FF8FA0FF' }, gradient: false }] });
+    r += 3; P.getCell(r, 2).value = 'Para onde foi o dinheiro'; P.getCell(r, 2).font = font({ size: 14, bold: true }); r++;
+    cab(P, r, ['Grupo', 'Total', '% das saídas', 'Média por mês']); const g0 = r + 1; const totS = soma('sai');
+    porG.forEach((x, k) => linha(P, ++r, [x.g[1], x.tot, totS ? x.tot / totS : 0, r2(x.tot / ms.length)], [null, BRL, PCT, BRL], k % 2));
+    P.addConditionalFormatting({ ref: `C${g0}:C${r}`, rules: [{ type: 'dataBar', cfvo: [{ type: 'num', value: 0 }, { type: 'max' }], color: { argb: 'FF2E4BFF' }, gradient: false }] });
+
+    /* Gastos por grupo e mês */
+    const GM = wb.addWorksheet('Gastos por mês', { views: [{ state: 'frozen', xSplit: 2, ySplit: 4, showGridLines: false }] });
+    GM.columns = [{ width: 2 }, { width: 24 }, ...ms.map(() => ({ width: 12 })), { width: 14 }];
+    titulo(GM, 'Gastos por grupo, mês a mês', `Período de ${periodo}`, ms.length + 3);
+    cab(GM, 4, ['Grupo', ...ms.map(lbl), 'Total']); let q = 4;
+    porG.forEach((x, k) => linha(GM, ++q, [x.g[1], ...x.vs, x.tot], [null, ...ms.map(() => BRL0), BRL0], k % 2));
+    q++; linha(GM, q, ['Total', ...ms.map((m, k) => r2(porG.reduce((s, x) => s + x.vs[k], 0))), totS], [null, ...ms.map(() => BRL0), BRL0], 0);
+    for (let c = 2; c <= ms.length + 3; c++) { const x = GM.getCell(q, c); x.font = font({ bold: true }); x.border = { top: { style: 'medium', color: { argb: XC.ink } } }; }
+    GM.addConditionalFormatting({ ref: `C5:${GM.getColumn(ms.length + 2).letter}${q - 1}`, rules: [{ type: 'colorScale', cfvo: [{ type: 'min' }, { type: 'max' }], color: [{ argb: XC.white }, { argb: 'FF8FA0FF' }] }] });
+
+    /* Contas */
+    const C = wb.addWorksheet('Contas', { views: [{ state: 'frozen', ySplit: 4, showGridLines: false }] });
+    C.columns = [{ width: 2 }, { width: 10 }, { width: 22 }, { width: 34 }, { width: 8 }, { width: 14 }, { width: 14 }, { width: 13 }, { width: 12 }];
+    titulo(C, 'Todas as contas', `Entradas e saídas de ${periodo}`, 9);
+    cab(C, 4, ['Mês', 'Grupo', 'Conta', 'Dia', 'Previsto', 'Valor', 'Situação', 'Data']); let k2 = 4;
+    tudo.filter(i => i.grupo !== 'meta').sort((a, b) => a.m.localeCompare(b.m) || GRUPOS.indexOf(G(a.grupo)) - GRUPOS.indexOf(G(b.grupo)) || a.dia - b.dia).forEach((i, k) => {
+      const sit = i.p ? G(i.grupo)[3] : i.grupo === 'entrada' ? 'A receber' : 'Em aberto';
+      linha(C, ++k2, [lbl(i.m), G(i.grupo)[1], i.nome, i.dia, r2(i.prev), r2(i.ef), sit, i.p ? i.p.data.split('-').reverse().join('/') : ''], [null, null, null, '0', BRL, BRL, null, null], k % 2);
+      const sc = C.getCell(k2, 8); sc.font = font({ bold: true, color: { argb: i.p ? XC.accent : XC.neg } });
+      if (i.grupo === 'entrada') C.getCell(k2, 7).font = font({ color: { argb: XC.accent } });
+    });
+    C.autoFilter = { from: { row: 4, column: 2 }, to: { row: 4, column: 9 } };
+
+    /* Cartões */
+    const K = wb.addWorksheet('Compras no cartão', { views: [{ state: 'frozen', ySplit: 4, showGridLines: false }] });
+    K.columns = [{ width: 2 }, { width: 12 }, { width: 16 }, { width: 34 }, { width: 18 }, { width: 14 }, { width: 10 }];
+    titulo(K, 'Compras no cartão', D.compras.length ? `${D.compras.length} compras lançadas` : 'Nenhuma compra lançada ainda', 7);
+    cab(K, 4, ['Data', 'Cartão', 'Descrição', 'Categoria', 'Valor', 'Parcelas']); let k3 = 4;
+    D.compras.slice().sort((a, b) => a.data.localeCompare(b.data)).forEach((c, k) => linha(K, ++k3, [c.data.split('-').reverse().join('/'), D.cartoes.find(x => x.id === c.cartao_id)?.nome || '', c.descricao || '', CAT(c.categoria)[1], r2(c.valor), +c.parcelas || 1], [null, null, null, null, BRL, '0'], k % 2));
+    if (D.compras.length) K.autoFilter = { from: { row: 4, column: 2 }, to: { row: 4, column: 7 } };
+
+    /* Investimentos */
+    const I = wb.addWorksheet('Investimentos', { views: [{ showGridLines: false }] });
+    I.columns = [{ width: 2 }, { width: 14 }, { width: 22 }, { width: 18 }, { width: 16 }, { width: 16 }, { width: 16 }, { width: 16 }];
+    titulo(I, 'Investimentos', invs().map(i => `${i.nome}: ${brl(i.saldo)}`).join(' · '), 8);
+    cab(I, 4, ['Data', 'Investimento', 'Movimento', 'Valor', 'Rendimento']); let k4 = 4;
+    invs().flatMap(i => (i.movs || []).map(x => ({ i, x }))).sort((a, b) => a.x.data.localeCompare(b.x.data)).forEach(({ i, x }, k) =>
+      linha(I, ++k4, [x.data.split('-').reverse().join('/'), i.nome, { aplicar: 'Aplicação', resgatar: 'Resgate', saldo: 'Saldo informado' }[x.tipo], x.tipo === 'resgatar' ? -x.valor : +x.valor, x.rend || 0], [null, null, null, BRL, BRL], k % 2));
+    const PJ = projInv();
+    if (PJ) { k4 += 3; I.getCell(k4, 2).value = 'Projeção com CDB 100% do CDI'; I.getCell(k4, 2).font = font({ size: 14, bold: true }); k4++;
+      cab(I, k4, ['Mês', ...PJ.l.map(i => i.nome), 'Aportes', 'Rendeu no mês', 'Total', 'Líquido de IR']);
+      PJ.linhas.forEach((x, k) => linha(I, ++k4, [lbl(x.m), ...PJ.l.map(i => r2(x.por[i.id].bruto)), r2(x.ap - PJ.l.reduce((s, i) => s + x.por[i.id].rg, 0)), r2(x.rend), r2(x.bruto), r2(x.liq)], [null, ...PJ.l.map(() => BRL), BRL, BRL, BRL, BRL], k % 2)); }
+
+    const buf = await wb.xlsx.writeBuffer(), a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    a.download = `Quitado_${ms[0]}_a_${ms[ms.length - 1]}.xlsx`; document.body.appendChild(a); a.click(); a.remove(); toast('Planilha baixada');
+  } catch (e) { console.error(e); toast('Não foi possível gerar a planilha'); }
 }
 
 /* ---------- ações ---------- */
