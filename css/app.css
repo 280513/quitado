@@ -223,4 +223,6 @@ button.side-link{background:none;border:0;text-align:left;font:inherit;cursor:po
   .hero .acum{gap:8px}
   .hero .acum b,.hero .acum strong{white-space:nowrap}
   .fab{width:52px;height:52px;right:16px}
+  .imp .row{grid-template-columns:24px minmax(0,1fr) auto;grid-template-areas:"c d v" "c s s";row-gap:6px}
+  .imp .row>input{grid-area:c}.imp .row>div:not(.v){grid-area:d}.imp .row>select{grid-area:s}.imp .row>.v{grid-area:v;white-space:nowrap}
 }
