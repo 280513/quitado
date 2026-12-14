@@ -569,6 +569,39 @@ async function lerPDF(f, fat) {
   }
   return lerLinhasFatura(linhas, fat);
 }
+async function lerImagens(fs, fat, prog) {
+  if (!window.Tesseract) await new Promise((ok, er) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'; s.onload = ok; s.onerror = er; document.head.appendChild(s); });
+  const w = await Tesseract.createWorker('por', 1, { logger: m => m.status === 'recognizing text' && prog && prog(m.progress) });
+  let linhas = [];
+  try { for (let k = 0; k < fs.length; k++) { if (prog) prog(0, k + 1, fs.length); const { data } = await w.recognize(fs[k]); linhas = linhas.concat(data.text.split(/\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean), ['@@fim']); } }
+  finally { await w.terminate(); }
+  return lerLinhasFlex(linhas, fat);
+}
+function lerLinhasFlex(linhas, fat) {
+  const [fy, fm] = (fat || M).split('-').map(Number), out = [], hj = iso(hoje);
+  const VAL = /(?:^|\s)([-−–]\s*)?(?:R\s?\$|RS|R5)?\s*([-−–]\s*)?(\d{1,3}(?:[.\s]\d{3})*,\s?\d{2})\s*$/;
+  const DT = /(?:^|\s)(\d{1,2})\s*(?:de\s+)?(?:[\/.-]\s*)?(JAN|FEV|MAR|ABR|MAI|JUN|JUL|AGO|SET|OUT|NOV|DEZ|\d{1,2}\b)[A-Za-zç.]*(?:\s*(?:de\s+)?[\/.-]?\s*(\d{4}|\d{2}\b))?/i;
+  const mkData = (d, mo, y) => { const mm = /\d/.test(mo) ? +mo : MES3.indexOf(norm(mo).toUpperCase().slice(0, 3)) + 1; if (!mm || mm > 12 || +d < 1 || +d > 31) return null;
+    const yy = y ? (y.length === 2 ? 2000 + +y : +y) : (mm > fm ? fy - 1 : fy); return `${yy}-${String(mm).padStart(2, '0')}-${String(+d).padStart(2, '0')}`; };
+  const fora = t => /pagamento|saldo|total|fatura (anterior|atual|fechada|aberta)|credito de|estorno|limite|encargos|vencimento|resumo|minimo|parcelar fatura|valor da fatura/i.test(norm(t));
+  let cur = null, pend = '';
+  for (let l of linhas) {
+    if (l === '@@fim') { cur = null; pend = ''; continue; }
+    l = l.replace(/[|«»>›]+/g, ' ').replace(/\s+/g, ' ').trim(); const nl = norm(l);
+    if (/^hoje\b/.test(nl)) { cur = hj; continue; } if (/^ontem\b/.test(nl)) { cur = iso(new Date(hoje.getTime() - 864e5)); continue; }
+    const v = l.match(VAL), d = l.match(DT);
+    if (!v) { if (d && l.replace(DT, '').replace(/[^A-Za-zÀ-ú]/g, '').length < 4) { const x = mkData(d[1], d[2], d[3]); if (x) cur = x; pend = ''; } else if (/[A-Za-zÀ-ú]{3}/.test(l)) pend = l; continue; }
+    let t = l.slice(0, v.index).replace(/[•*·]{2,}\s*\d{4}/g, ''), dt = cur;
+    const dd = t.match(DT); if (dd && dd.index < 3) { const x = mkData(dd[1], dd[2], dd[3]); if (x) { dt = x; t = t.slice(dd.index + dd[0].length); } }
+    t = t.replace(/\s+/g, ' ').replace(/^[^A-Za-zÀ-ú0-9*]+/, '').trim();
+    if (t.replace(/[^A-Za-zÀ-ú]/g, '').length < 3) t = pend;
+    pend = '';
+    if (!t || fora(t) || v[1] || v[2]) continue;
+    const val = num(v[3].replace(/[\s]/g, '').replace(/,\s/, ',')); if (!val) continue;
+    out.push({ data: dt || `${fat || M}-01`, descricao: t.slice(0, 120), valor: val, semData: !dt });
+  }
+  return out;
+}
 const MES3 = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
 function lerLinhasFatura(linhas, fat) {
   const [fy, fm] = (fat || M).split('-').map(Number), out = [];
@@ -589,10 +622,10 @@ function lerLinhasFatura(linhas, fat) {
 }
 function importar() {
   const k0 = filtroCartao || D.cartoes[0]?.id;
-  abre(`<h2>Importar fatura</h2><p class="cap">Escolha o arquivo da fatura em <b>PDF ou CSV</b> (Nubank, Mercado Pago ou outro banco). Cada compra vira um lançamento no cartão, com a categoria sugerida. As que já foram lançadas, com a mesma data e valor, ficam desmarcadas.</p>
+  abre(`<h2>Importar fatura</h2><p class="cap">Escolha a fatura em <b>PDF, CSV ou prints (imagens)</b> do app do banco. Pode escolher vários prints de uma vez; o texto é lido aqui no aparelho, a imagem não é enviada. Cada compra vira um lançamento no cartão, com a categoria sugerida. As que já foram lançadas, com a mesma data e valor, ficam desmarcadas.</p>
   <label>Cartão</label><div class="chips wrap" id="icart">${D.cartoes.map(k => `<button type="button" class="q-chip" data-k="${esc(k.id)}" aria-pressed="${k.id === k0}">${esc(k.nome)}</button>`).join('')}</div>
   <label for="ifat">Fatura de</label><input id="ifat" class="q-field" type="month" value="${M}">
-  <label for="iarq">Arquivo</label><input id="iarq" class="q-field" type="file" accept=".csv,.pdf,text/csv,text/plain,application/pdf">
+  <label for="iarq">Arquivo</label><input id="iarq" class="q-field" type="file" multiple accept=".csv,.pdf,text/csv,text/plain,application/pdf,image/*">
   <div id="iprev"></div>`, () => {
     const linhas = [...document.querySelectorAll('#iprev [data-i]')].filter(x => x.querySelector('input').checked);
     if (!linhas.length) { toast('Nada selecionado'); return false; }
@@ -607,12 +640,14 @@ function importar() {
     if (/visa|master|nubank|nu_/i.test(f.name)) { const k = D.cartoes.find(c => /nu/i.test(c.nome)); if (k) $('#icart').querySelector(`[data-k="${k.id}"]`)?.click(); }
     if (/mercado|mp_/i.test(f.name)) { const k = D.cartoes.find(c => /mercado/i.test(c.nome)); if (k) $('#icart').querySelector(`[data-k="${k.id}"]`)?.click(); }
     $('#iprev').innerHTML = '<p class="cap">Lendo o arquivo…</p>';
-    try { imp = /\.pdf$/i.test(f.name) || f.type === 'application/pdf' ? await lerPDF(f, $('#ifat').value) : lerFatura(await f.text()); }
+    const imgs = [...$('#iarq').files].filter(x => /^image\//.test(x.type) || /\.(png|jpe?g|webp|heic)$/i.test(x.name));
+    const prog = (p, k, n) => { const el = $('#iprev'); if (el) el.innerHTML = `<p class="cap">Lendo ${n ? `print ${k} de ${n}` : 'o print'}… ${p ? Math.round(p * 100) + '%' : ''}</p><div class="q-bar"><i style="width:${Math.round((p || 0) * 100)}%"></i></div>`; };
+    try { imp = imgs.length ? await lerImagens(imgs, $('#ifat').value, prog) : /\.pdf$/i.test(f.name) || f.type === 'application/pdf' ? await lerPDF(f, $('#ifat').value) : lerFatura(await f.text()); }
     catch (e) { console.error(e); imp = []; }
     const cart = $('#icart').dataset.v;
     const ja = c => D.compras.some(x => x.cartao_id === cart && x.data === c.data && parcelasDe(x).concat([{ valor: +x.valor }]).some(p => Math.abs(p.valor - c.valor) < .01));
     imp.forEach(c => { c.cat = sugereCat(c.descricao); c.dup = ja(c); });
-    $('#iprev').innerHTML = imp.length ? `<p class="cap">${imp.length} compras · ${brl(imp.reduce((s, c) => s + c.valor, 0))}${imp.some(c => c.dup) ? ` · ${imp.filter(c => c.dup).length} já lançadas` : ''}</p><div class="imp">${imp.map((c, i) => `<div class="row" data-i="${i}"><input type="checkbox" aria-label="Importar ${esc(c.descricao)}"${c.dup ? '' : ' checked'}><div><div style="font-weight:600">${esc(c.descricao)}</div><div class="cap">${esc(dbr(c.data))}${c.dup ? ' · já lançada' : ''}</div></div><select aria-label="Categoria">${CATS.map(([k, n]) => `<option value="${k}"${k === c.cat ? ' selected' : ''}>${n}</option>`).join('')}</select><div class="v">${brl(c.valor)}</div></div>`).join('')}</div>` : '<p class="cap err">Não encontrei compras nesse arquivo. Confira se é a fatura do cartão (PDF ou CSV). PDF escaneado, como foto, não dá para ler.</p>';
+    $('#iprev').innerHTML = imp.length ? `${imgs.length ? '<p class="cap" style="color:var(--negative)">Leitura de imagem: confira cada valor e descrição antes de importar.</p>' : ''}<p class="cap">${imp.length} compras · ${brl(imp.reduce((s, c) => s + c.valor, 0))}${imp.some(c => c.dup) ? ` · ${imp.filter(c => c.dup).length} já lançadas` : ''}</p><div class="imp">${imp.map((c, i) => `<div class="row" data-i="${i}"><input type="checkbox" aria-label="Importar ${esc(c.descricao)}"${c.dup ? '' : ' checked'}><div><div style="font-weight:600">${esc(c.descricao)}</div><div class="cap">${c.semData ? 'sem data no print' : esc(dbr(c.data))}${c.dup ? ' · já lançada' : ''}</div></div><select aria-label="Categoria">${CATS.map(([k, n]) => `<option value="${k}"${k === c.cat ? ' selected' : ''}>${n}</option>`).join('')}</select><div class="v">${brl(c.valor)}</div></div>`).join('')}</div>` : (imgs.length ? '<p class="cap err">Não consegui ler compras nos prints. Tente um print mais nítido, sem cortar o valor à direita, ou use o PDF/CSV da fatura.</p>' : '<p class="cap err">Não encontrei compras nesse arquivo. Confira se é a fatura do cartão (PDF ou CSV). Se for um PDF escaneado, tire um print e importe como imagem.</p>');
   };
 }
 
