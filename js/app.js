@@ -288,6 +288,200 @@ function rowCompra(c) {
   const k = D.cartoes.find(x => x.id === c.cartao_id);
   return `<div class="row"><div><button class="n" data-act="compra" data-id="${esc(c.id)}">${esc(c.descricao || CAT(c.categoria)[1])}</button><div class="cap">${esc(dbr(c.data))} · ${esc(CAT(c.categoria)[1])} · ${esc(k?.nome || '')}${+c.parcelas > 1 ? ` · ${c.parcelas}x de ${brl(+c.valor / c.parcelas)}${(() => { const p = parcelasDe(c).find(x => x.mes === M); return p ? ` (parcela ${p.i + 1} em ${curto(M).toLowerCase()})` : ''; })()}` : ''}</div></div><div class="v">${brl(c.valor)}</div><span></span></div>`;
 }
+let filtroCartao = '', filtroCat = '', busca = '';
+function vCartoes() {
+  const el = $('#v-cartoes'), e = env();
+  if (!D.cartoes.length) { el.innerHTML = `<p class="empty">Nenhum cartão cadastrado.</p><div class="acts" style="justify-content:center"><button class="q-btn q-btn--primary" data-act="novoCartao">Cadastrar cartão</button></div>`; return; }
+  const faturas = D.cartoes.map(k => { const f = faturaDe(k, M), p = pagOf('fatura:' + k.id, M); return `<div class="q-card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div><h2>${esc(k.nome)}</h2><p class="cap">Fatura de ${esc(MESES[+M.slice(5) - 1].toLowerCase())} · vence dia ${k.vencimento} · fecha dia ${k.fechamento}</p></div><button class="q-btn q-btn--ghost sm" data-act="cartao" data-id="${esc(k.id)}">Editar</button></div><div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span style="font:700 30px/1 var(--font-sans)" class="num">${brl(p ? p.valor : f.lancado)}</span><span class="cap">${p ? 'pago em ' + dbr(p.data) : `lançados · previsto ${brl0(f.prev)}`}</span></div><div class="q-bar"><i class="${f.lancado > (+k.estimativa || Infinity) ? 'over' : ''}" style="width:${pct(f.lancado, +k.estimativa || f.lancado)}%"></i></div>${p ? `<button class="q-btn sm" data-act="desfazer" data-ref="fatura:${esc(k.id)}">Desfazer pagamento</button>` : `<button class="q-btn q-btn--primary sm" data-act="pagar" data-ref="fatura:${esc(k.id)}">Paguei a fatura</button>`}</div>`; }).join('');
+  const pm = todasParcelas().filter(p => p.mes === M), cm = [...new Set(pm.map(p => p.compra))], usado = {}; pm.forEach(p => usado[p.compra.categoria] = (usado[p.compra.categoria] || 0) + p.valor);
+  const envs = CATS.filter(([k]) => (e[k] || 0) > 0 || usado[k]).map(([k, n]) => { const u = usado[k] || 0, t = +e[k] || 0; return `<div class="hrow"><span class="l">${n}</span><div class="q-bar"><i class="${t ? (u > t ? 'over' : '') : 'soft'}" style="width:${t ? pct(u, t) : 100}%"></i></div><span class="r${t && u > t ? ' neg' : ''}">${brl0(u)}<span class="d">${t ? (u > t ? 'estourou ' + brl0(u - t) : 'de ' + brl0(t)) : 'sem teto'}</span></span></div>`; }).join('');
+  const tot = Object.values(e).reduce((s, x) => s + +x, 0), soma = pm.reduce((s, p) => s + p.valor, 0);
+  let lst = cm.filter(c => (!filtroCartao || c.cartao_id === filtroCartao) && (!filtroCat || c.categoria === filtroCat) && (!busca || norm(c.descricao).includes(norm(busca))));
+  lst.sort((a, b) => (b.data + b.updated_at).localeCompare(a.data + a.updated_at));
+  el.innerHTML = `<div class="cols">${faturas}</div><div class="q-card"><h2>Envelopes do mês</h2><p class="sub">${brl0(soma)} de ${brl0(tot)} nas faturas de ${esc(MESES[+M.slice(5) - 1].toLowerCase())}</p>${envs || '<p class="cap">Sem compras ainda.</p>'}</div>
+  <div class="q-card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><h2>Compras nas faturas do mês</h2><button class="q-btn sm" data-act="importar">Importar fatura</button></div>
+  <input class="q-field" id="busca" type="search" placeholder="Buscar compra" value="${esc(busca)}" aria-label="Buscar compra">
+  <div class="chips" id="fcart"><button class="q-chip" data-fc="" aria-pressed="${!filtroCartao}">Todos</button>${D.cartoes.map(k => `<button class="q-chip" data-fc="${esc(k.id)}" aria-pressed="${filtroCartao === k.id}">${esc(k.nome)}</button>`).join('')}</div>
+  <div class="chips" id="fcat"><button class="q-chip" data-fk="" aria-pressed="${!filtroCat}">Todas</button>${CATS.map(([k, n]) => `<button class="q-chip" data-fk="${k}" aria-pressed="${filtroCat === k}">${n}</button>`).join('')}</div>
+  <div id="lcompras">${lst.length ? lst.map(rowCompra).join('') : '<p class="empty">Nenhuma compra encontrada.</p>'}</div></div>`;
+  const b = $('#busca'); b.oninput = () => { busca = b.value; const pos = b.selectionStart; vCartoes(); const nb = $('#busca'); nb.focus(); nb.setSelectionRange(pos, pos); };
+}
+function vPlano() {
+  const ano = M.slice(0, 4), meses = Array.from({ length: 12 }, (_, i) => `${ano}-${String(i + 1).padStart(2, '0')}`);
+  const saldo = meses.reduce((s, m) => s + totais(m).sobra, 0);
+  $('#v-plano').innerHTML = `<div class="hero"><span class="lbl">Soma das sobras de ${ano}${D.ajustes.notas ? ' (novembro usa o fundo do balão)' : ' depois das metas'}</span><span class="big">${brl(saldo)}</span><span class="lbl">${D.ajustes.notas ? 'Veja abaixo quanto guardar para o balão e para a reserva' : saldo < 0 ? `Para empatar, faltam cerca de ${brl0(-saldo / 12)} por mês` : 'O ano fecha no azul'}</span></div>
+  <div class="cols">${planoSobra(ano)}${metas()}${grafFaturas()}<div class="span">${grafSobra(meses)}</div></div>
+  <p class="sec">Guia financeiro · toque para abrir</p>
+  ${(D.ajustes.guia || GUIA).map(([t, h], i) => `<details class="q-card prose" data-k="guia${i}"${abertos.has('guia' + i) ? ' open' : ''}><summary><b>${t}</b><span></span></summary><div class="in">${h}</div></details>`).join('')}
+  <p class="cap">Orientações gerais de organização financeira, não recomendação de investimento personalizada.</p>`;
+}
+function vAjustes() {
+  const e = env(), tema = LS('tema') || 'auto';
+  $('#v-ajustes').innerHTML = `<h1 style="font:var(--text-title)">Ajustes</h1>
+  <div class="q-card"><h2>Cartões</h2><p class="sub">Fechamento e vencimento decidem em qual fatura cada compra cai</p>${D.cartoes.map(k => `<div class="row"><div><button class="n" data-act="cartao" data-id="${esc(k.id)}">${esc(k.nome)}</button><div class="cap">Fecha dia ${k.fechamento} · vence dia ${k.vencimento} · estimativa ${brl0(k.estimativa)}</div></div><span></span><button class="q-btn q-btn--ghost sm" data-act="cartao" data-id="${esc(k.id)}">Editar</button></div>`).join('')}<button class="q-btn sm" data-act="novoCartao">Adicionar cartão</button></div>
+  <div class="q-card"><h2>Envelopes do cartão</h2><p class="sub">Teto por mês para cada categoria. Zero = sem teto.</p>${CATS.map(([k, n]) => `<div class="hrow" style="grid-template-columns:minmax(0,1fr) 130px"><label for="env-${k}" class="l">${n}</label><input class="q-field" id="env-${k}" data-env="${k}" inputmode="decimal" value="${fmtIn(e[k] || 0)}"></div>`).join('')}</div>
+  <div class="q-card"><h2>Aparência</h2><div class="seg" id="tema">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, n]) => `<button type="button" data-tema="${k}" aria-pressed="${tema === k}">${n}</button>`).join('')}</div></div>
+  <div class="q-card"><h2>Dados</h2><p class="sub">${sb ? (user ? 'Conectado como ' + esc(user.email) : '') : 'Modo local: os dados ficam só neste aparelho até o Supabase ser configurado.'}</p><div class="acts" style="justify-content:flex-start"><button class="q-btn q-btn--primary" data-act="excel">Baixar Excel</button><label class="q-btn" for="planoArq2">Adicionar meses de um arquivo</label><input type="file" id="planoArq2" class="planoArq" accept=".json,application/json" hidden>${user ? '<button class="q-btn" data-act="sair">Sair</button>' : ''}</div><p class="cap">Categorias aprendidas: ${Object.keys(D.ajustes.regras || {}).length}</p></div>`;
+}
+
+/* ---------- folha (dialog) ---------- */
+const sheet = $('#sheet'), sform = $('#sform'); let okFn = null;
+function abre(html, fn, okTxt = 'Salvar', extra = '') {
+  sform.dataset.grupo = '';
+  sform.innerHTML = `<div class="grab"></div>${html}<div class="acts">${extra}<button type="button" class="q-btn" id="sCancel">${okTxt ? 'Cancelar' : 'Fechar'}</button>${okTxt ? `<button class="q-btn q-btn--primary" type="submit">${okTxt}</button>` : ''}</div>`;
+  okFn = fn; $('#sCancel').onclick = () => sheet.close(); if (!sheet.open) sheet.showModal();
+  const f = sform.querySelector('[autofocus]'); if (f) setTimeout(() => f.focus(), 50);
+}
+sform.addEventListener('submit', e => { e.preventDefault(); if (okFn && okFn() !== false) sheet.close(); });
+sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); });
+sheet.addEventListener('close', () => { if (sform.dataset.grupo) { voltar = null; return; } const g = voltar; if (g) setTimeout(() => { if (!sheet.open) abreGrupo(g); }, 30); });
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2400); }
+const catChips = (sel, id = 'scat') => `<div class="chips wrap" id="${id}">${CATS.map(([k, n]) => `<button type="button" class="q-chip" data-cat="${k}" aria-pressed="${k === sel}">${n}</button>`).join('')}</div>`;
+const pickChips = (id, attr) => { const box = $('#' + id); box.onclick = e => { const b = e.target.closest('[' + attr + ']'); if (!b) return; box.querySelectorAll('[' + attr + ']').forEach(x => x.setAttribute('aria-pressed', x === b)); box.dataset.v = b.getAttribute(attr); box.dataset.man = '1'; }; box.dataset.v = box.querySelector('[aria-pressed=true]')?.getAttribute(attr) || ''; };
+
+function formCompra(c) {
+  const novo = !c; c = c || { cartao_id: D.cartoes[0]?.id, categoria: 'outros', parcelas: 1, data: iso(hoje), descricao: '', valor: '' };
+  return { html: `<label for="cv">Valor</label><input id="cv" class="q-field money" inputmode="decimal" placeholder="R$ 0,00" value="${c.valor ? fmtIn(c.valor) : ''}" ${novo ? 'autofocus' : ''} required>
+    <label for="cd">Onde comprou</label><input id="cd" class="q-field" placeholder="Ex.: Posto Shell, iFood" value="${esc(c.descricao)}" autocomplete="off">
+    <label>Cartão</label><div class="chips wrap" id="scart">${D.cartoes.map(k => `<button type="button" class="q-chip" data-k="${esc(k.id)}" aria-pressed="${k.id === c.cartao_id}">${esc(k.nome)}</button>`).join('')}</div>
+    <label>Categoria <span id="auto" class="cap"></span></label>${catChips(c.categoria)}
+    <div class="two"><div><label for="cp">Parcelas</label><select id="cp" class="q-field">${Array.from({ length: 24 }, (_, i) => `<option value="${i + 1}"${+c.parcelas === i + 1 ? ' selected' : ''}>${i === 0 ? 'À vista' : (i + 1) + 'x'}</option>`).join('')}</select></div><div><label for="cdt">Data</label><input id="cdt" class="q-field" type="date" value="${esc(c.data)}"></div></div>
+    <p class="cap" id="cfat"></p>`, c, novo };
+}
+function ligaCompra(c, novo) {
+  pickChips('scart', 'data-k'); pickChips('scat', 'data-cat');
+  const box = $('#scat'); if (!novo) box.dataset.man = '1';
+  const upd = () => {
+    const d = $('#cd').value; if (!box.dataset.man && d) { const s = sugereCat(d); box.querySelectorAll('[data-cat]').forEach(x => x.setAttribute('aria-pressed', x.dataset.cat === s)); box.dataset.v = s; $('#auto').textContent = '· sugerida'; }
+    const k = D.cartoes.find(x => x.id === $('#scart').dataset.v), dt = $('#cdt').value, n = +$('#cp').value, v = num($('#cv').value);
+    $('#cfat').textContent = k && dt ? `Cai na fatura de ${nomeMes(c.fatura || faturaBase(k, dt)).toLowerCase()}${n > 1 && v ? ` · ${n}x de ${brl(v / n)}` : ''}` : '';
+  };
+  ['cd', 'cdt', 'cp', 'cv'].forEach(i => $('#' + i).addEventListener('input', upd)); $('#scart').addEventListener('click', () => setTimeout(upd)); upd();
+}
+function salvaCompra(c) {
+  const v = num($('#cv').value), cart = $('#scart').dataset.v, cat = $('#scat').dataset.v || 'outros', desc = $('#cd').value.trim().slice(0, 120);
+  if (!v || v <= 0) { $('#cv').focus(); return false; }
+  if (!cart) { toast('Escolha o cartão'); return false; }
+  if (desc && $('#scat').dataset.man) aprende(desc, cat);
+  grava('compras', { id: c.id || uid(), cartao_id: cart, descricao: desc, valor: v, parcelas: +$('#cp').value, data: $('#cdt').value || iso(hoje), categoria: cat, fatura: c.fatura || null });
+  toast(`Compra de ${brl(v)} lançada em ${CAT(cat)[1]}`);
+}
+function novoLancamento() {
+  let modo = D.cartoes.length ? 'compra' : 'conta';
+  const desenha = () => {
+    const seg = `<div class="seg" id="smodo">${[['compra', 'Compra no cartão'], ['conta', 'Conta'], ['entrada', 'Entrada']].map(([k, n]) => `<button type="button" data-m="${k}" aria-pressed="${modo === k}">${n}</button>`).join('')}</div>`;
+    if (modo === 'compra') { const f = formCompra(); abre(`<h2>Lançar compra</h2>${seg}` + f.html, () => salvaCompra(f.c), 'Lançar'); ligaCompra(f.c, true); }
+    else { const f = formConta(null, modo === 'entrada' ? 'entrada' : 'outros'); abre(`<h2>${modo === 'entrada' ? 'Lançar entrada' : 'Lançar conta'}</h2>${seg}` + f, () => salvaConta(null), 'Lançar'); }
+    $('#smodo').onclick = e => { const b = e.target.closest('[data-m]'); if (b) { modo = b.dataset.m; sheet.close(); desenha(); } };
+  };
+  desenha();
+}
+function formConta(c, grupo) {
+  const v = c ? valorDe(c, M) : '';
+  return `<label for="kv">Valor${c ? ' a partir de ' + esc(nomeMes(M).toLowerCase()) : ''}</label><input id="kv" class="q-field money" inputmode="decimal" placeholder="R$ 0,00" value="${v !== '' ? fmtIn(v) : ''}" ${c ? '' : 'autofocus'} required>
+  <label for="kn">Nome</label><input id="kn" class="q-field" value="${esc(c?.nome || '')}" required autocomplete="off">
+  <div class="two"><div><label for="kd">Dia do vencimento</label><input id="kd" class="q-field" inputmode="numeric" value="${c?.dia || 10}"></div><div><label for="kg">Grupo</label><select id="kg" class="q-field">${GRUPOS.filter(g => g[0] !== 'cartoes').map(g => `<option value="${g[0]}"${(c?.grupo || grupo) === g[0] ? ' selected' : ''}>${g[1]}</option>`).join('')}</select></div></div>
+  <label for="kr">Repete</label><select id="kr" class="q-field"><option value="sempre"${c && !c.fim ? ' selected' : ''}>Todo mês, sem data para acabar</option><option value="mes"${!c || (c.fim && c.fim === c.inicio) ? ' selected' : ''}>Só em ${esc(nomeMes(c?.inicio || M).toLowerCase())}</option>${c && c.fim && c.fim !== c.inicio ? `<option value="ate" selected>Até ${esc(nomeMes(c.fim).toLowerCase())}</option>` : ''}<option value="parar">Termina em ${esc(nomeMes(M).toLowerCase())}</option></select>`;
+}
+function salvaConta(c) {
+  const v = num($('#kv').value), nome = $('#kn').value.trim(); if (v === null || !nome) return false;
+  const dia = Math.min(31, Math.max(1, parseInt($('#kd').value) || 10)), grupo = $('#kg').value, rep = $('#kr').value;
+  if (!c) { grava('contas', { id: uid(), nome, grupo, dia, valor: v, inicio: M, fim: rep === 'mes' || rep === 'parar' ? M : null, valores: {}, ordem: 999 }); toast(`${nome} adicionada`); return; }
+  const novo = { ...c, nome, grupo, dia, valores: { ...(c.valores || {}) } };
+  if (M <= c.inicio) { novo.valor = v; novo.inicio = c.inicio; for (const k of Object.keys(novo.valores)) if (k <= M) delete novo.valores[k]; }
+  else if (Math.abs(valorDe(c, M) - v) > .004) novo.valores[M] = v;
+  if (rep === 'sempre') novo.fim = null; else if (rep === 'mes') novo.fim = novo.inicio; else if (rep === 'parar') novo.fim = M;
+  grava('contas', novo); toast(`${nome} atualizada`);
+}
+function formCartao(k) {
+  k = k || { nome: '', fechamento: 3, vencimento: 10, estimativa: 0 };
+  abre(`<h2>${k.id ? 'Editar cartão' : 'Novo cartão'}</h2><label for="xn">Nome</label><input id="xn" class="q-field" value="${esc(k.nome)}" required>
+  <div class="two"><div><label for="xf">Dia que fecha</label><input id="xf" class="q-field" inputmode="numeric" value="${k.fechamento}"></div><div><label for="xv">Dia que vence</label><input id="xv" class="q-field" inputmode="numeric" value="${k.vencimento}"></div></div>
+  <label for="xe">Quanto espera gastar por mês</label><input id="xe" class="q-field" inputmode="decimal" value="${fmtIn(k.estimativa)}">
+  <p class="cap">Compra feita no dia do fechamento ou depois cai na fatura seguinte.</p>`, () => {
+    const nome = $('#xn').value.trim(); if (!nome) return false;
+    grava('cartoes', { id: k.id || uid(), nome, fechamento: Math.min(31, Math.max(1, parseInt($('#xf').value) || 1)), vencimento: Math.min(31, Math.max(1, parseInt($('#xv').value) || 10)), estimativa: num($('#xe').value) || 0, ordem: k.ordem ?? D.cartoes.length });
+    toast('Cartão salvo');
+  }, 'Salvar', k.id ? `<button type="button" class="q-btn q-btn--danger" id="xdel" style="margin-right:auto">Excluir</button>` : '');
+  if (k.id) $('#xdel').onclick = () => { if ($('#xdel').dataset.ok) { D.compras.filter(c => c.cartao_id === k.id).forEach(c => apaga('compras', c.id)); apaga('cartoes', k.id); sheet.close(); toast('Cartão excluído'); } else { $('#xdel').dataset.ok = 1; $('#xdel').textContent = 'Excluir cartão e compras?'; } };
+}
+
+/* ---------- importar fatura ---------- */
+function parseCSV(txt) {
+  txt = txt.replace(/^﻿/, ''); const first = txt.split(/\r?\n/)[0] || '';
+  const sep = (first.match(/;/g) || []).length > (first.match(/,/g) || []).length ? ';' : ',';
+  const rows = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < txt.length; i++) {
+    const ch = txt[i];
+    if (q) { if (ch === '"' && txt[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; }
+    else if (ch === '"') q = true; else if (ch === sep) { row.push(cur); cur = ''; }
+    else if (ch === '\n' || ch === '\r') { if (ch === '\r' && txt[i + 1] === '\n') i++; row.push(cur); rows.push(row); row = []; cur = ''; }
+    else cur += ch;
+  }
+  if (cur || row.length) { row.push(cur); rows.push(row); }
+  return rows.filter(r => r.some(c => c.trim()));
+}
+const dataDe = s => { s = String(s).trim(); let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return `${m[1]}-${m[2]}-${m[3]}`; m = s.match(/^(\d{2})\/(\d{2})\/(\d{2,4})/); if (m) return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[2]}-${m[1]}`; return null; };
+function lerFatura(txt) {
+  const rows = parseCSV(txt); if (!rows.length) return [];
+  const h = rows[0].map(norm), achar = re => h.findIndex(x => re.test(x));
+  let iD = achar(/^(data|date)|data/), iT = achar(/title|descri|estabelec|lancamento|historico|detalhe/), iV = achar(/amount|valor/);
+  let corpo = rows.slice(1);
+  if (iD < 0 || iV < 0) { corpo = rows; const s = rows[0]; iD = s.findIndex(c => dataDe(c)); iV = s.findIndex((c, i) => i !== iD && num(c) !== null && /\d/.test(c)); iT = s.findIndex((c, i) => i !== iD && i !== iV); }
+  const out = [];
+  for (const r of corpo) {
+    const d = dataDe(r[iD] || ''), raw = String(r[iV] || ''), v = num(raw), t = (r[iT] || '').trim();
+    if (!d || v === null || v === 0) continue;
+    if (/pagamento recebido|pagamento efetuado|pagamento de fatura/i.test(norm(t))) continue;
+    out.push({ data: d, descricao: t.slice(0, 120), valor: Math.abs(v), credito: v < 0 && !/^-/.test(raw) ? false : v < 0 });
+  }
+  const neg = out.filter(x => x.credito).length; if (neg > out.length / 2) out.forEach(x => x.credito = !x.credito);
+  return out.filter(x => !x.credito);
+}
+function importar() {
+  const k0 = filtroCartao || D.cartoes[0]?.id;
+  abre(`<h2>Importar fatura</h2><p class="cap">Arquivo CSV do app do banco (Nubank: Fatura › Exportar; Mercado Pago: extrato em CSV). As compras já lançadas com a mesma data e valor ficam desmarcadas.</p>
+  <label>Cartão</label><div class="chips wrap" id="icart">${D.cartoes.map(k => `<button type="button" class="q-chip" data-k="${esc(k.id)}" aria-pressed="${k.id === k0}">${esc(k.nome)}</button>`).join('')}</div>
+  <label for="ifat">Fatura de</label><input id="ifat" class="q-field" type="month" value="${M}">
+  <label for="iarq">Arquivo</label><input id="iarq" class="q-field" type="file" accept=".csv,text/csv,text/plain">
+  <div id="iprev"></div>`, () => {
+    const linhas = [...document.querySelectorAll('#iprev [data-i]')].filter(x => x.querySelector('input').checked);
+    if (!linhas.length) { toast('Nada selecionado'); return false; }
+    const cart = $('#icart').dataset.v, fat = $('#ifat').value || M;
+    linhas.forEach(x => { const it = imp[+x.dataset.i], cat = x.querySelector('select').value; if (cat !== it.cat) aprende(it.descricao, cat); grava('compras', { id: uid(), cartao_id: cart, descricao: it.descricao, valor: it.valor, parcelas: 1, data: it.data, categoria: cat, fatura: fat }); });
+    toast(`${linhas.length} compras importadas`);
+  }, 'Importar');
+  pickChips('icart', 'data-k'); let imp = [];
+  $('#iarq').onchange = async () => {
+    const f = $('#iarq').files[0]; if (!f) return; const txt = await f.text(); imp = lerFatura(txt);
+    const cart = $('#icart').dataset.v;
+    const ja = c => D.compras.some(x => x.cartao_id === cart && x.data === c.data && parcelasDe(x).concat([{ valor: +x.valor }]).some(p => Math.abs(p.valor - c.valor) < .01));
+    imp.forEach(c => { c.cat = sugereCat(c.descricao); c.dup = ja(c); });
+    $('#iprev').innerHTML = imp.length ? `<p class="cap">${imp.length} compras · ${brl(imp.reduce((s, c) => s + c.valor, 0))}${imp.some(c => c.dup) ? ` · ${imp.filter(c => c.dup).length} já lançadas` : ''}</p><div class="imp">${imp.map((c, i) => `<div class="row" data-i="${i}"><input type="checkbox" aria-label="Importar ${esc(c.descricao)}"${c.dup ? '' : ' checked'}><div><div style="font-weight:600">${esc(c.descricao)}</div><div class="cap">${esc(dbr(c.data))}${c.dup ? ' · já lançada' : ''}</div></div><select aria-label="Categoria">${CATS.map(([k, n]) => `<option value="${k}"${k === c.cat ? ' selected' : ''}>${n}</option>`).join('')}</select><div class="v">${brl(c.valor)}</div></div>`).join('')}</div>` : '<p class="cap err">Não encontrei compras nesse arquivo. Confira se é o CSV da fatura.</p>';
+  };
+}
+
+/* ---------- excel ---------- */
+async function excel() {
+  toast('Preparando a planilha…');
+  try {
+    if (!window.XLSX) await new Promise((ok, er) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js'; s.onload = ok; s.onerror = er; document.head.appendChild(s); });
+    const X = window.XLSX, wb = X.utils.book_new(), ano = M.slice(0, 4), ms = Array.from({ length: 12 }, (_, i) => `${ano}-${String(i + 1).padStart(2, '0')}`);
+    const refs = new Map(); ms.forEach(m => itens(m).forEach(i => refs.set(i.ref, i)));
+    const fl = [['Item', 'Grupo', 'Dia', ...MESES, 'Total']];
+    for (const [ref, i0] of [...refs].sort((a, b) => GRUPOS.indexOf(G(a[1].grupo)) - GRUPOS.indexOf(G(b[1].grupo)))) {
+      const vs = ms.map(m => itens(m).find(x => x.ref === ref)?.ef || 0); fl.push([i0.nome, G(i0.grupo)[1], i0.dia, ...vs.map(r2), r2(vs.reduce((a, b) => a + b, 0))]);
+    }
+    fl.push([]); const ts = ms.map(totais);
+    [['Entradas', 'ent'], ['Saídas', 'sai'], ['Metas', 'met'], ['Sobra', 'sobra']].forEach(([n, k]) => fl.push([n, '', '', ...ts.map(t => r2(t[k])), r2(ts.reduce((s, t) => s + t[k], 0))]));
+    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(fl), 'Fluxo ' + ano);
+    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['Data', 'Cartão', 'Descrição', 'Categoria', 'Valor', 'Parcelas', 'Fatura'], ...D.compras.slice().sort((a, b) => a.data.localeCompare(b.data)).map(c => [c.data, D.cartoes.find(k => k.id === c.cartao_id)?.nome || '', c.descricao, CAT(c.categoria)[1], +c.valor, +c.parcelas, c.fatura || faturaBase(D.cartoes.find(k => k.id === c.cartao_id) || { fechamento: 1, vencimento: 10 }, c.data)])]), 'Compras');
+    X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet([['Mês', 'Item', 'Valor pago', 'Data'], ...D.pagamentos.slice().sort((a, b) => a.mes.localeCompare(b.mes)).map(p => { const [t, id] = p.ref.split(':'); const n = t === 'conta' ? D.contas.find(c => c.id === id)?.nome : 'Fatura ' + (D.cartoes.find(k => k.id === id)?.nome || ''); return [p.mes, n || '', +p.valor, p.data]; })]), 'Pagamentos');
+    X.writeFile(wb, `Quitado_${ano}_${iso(hoje)}.xlsx`);
+  } catch (e) { toast('Não deu para gerar a planilha agora'); }
+}
+
+/* ---------- ações ---------- */
 function achaRef(ref) { return itens(M).find(i => i.ref === ref); }
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-act],[data-fc],[data-fk],[data-tema]'); if (!t) return;
