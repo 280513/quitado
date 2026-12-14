@@ -332,18 +332,31 @@ function vAjustes() {
 const DEST = { reserva: 'Reserva de emergência', balao: 'Fundo do balão', livre: 'Livre' };
 const invs = () => D.ajustes.investimentos || [];
 const salvaInvs = l => gravaAjustes({ ...D.ajustes, investimentos: l });
+function saldoAte(i, m) {
+  let v = null; for (const x of (i.movs || []).filter(x => x.data.slice(0, 7) <= m)) v = x.tipo === 'saldo' ? +x.valor : (v || 0) + (x.tipo === 'aplicar' ? +x.valor : -x.valor);
+  return v;
+}
+function saldoMes(i, m, P) {
+  if (m < MES_HOJE) { const v = saldoAte(i, m); return { v: v === null ? 0 : v, tipo: 'real' }; }
+  if (P) { const r = P.linhas.find(x => x.m === m) || (m > P.linhas[P.linhas.length - 1].m ? P.linhas[P.linhas.length - 1] : null); if (r && r.por[i.id]) return { v: r.por[i.id].bruto, tipo: m === MES_HOJE ? 'fim' : 'prev', rendAc: r.por[i.id].rendAc }; }
+  return { v: +i.saldo || 0, tipo: 'hoje' };
+}
 function vInvest() {
-  const l = invs(), tot = l.reduce((s, i) => s + (+i.saldo || 0), 0), porD = k => l.filter(i => i.destino === k).reduce((s, i) => s + (+i.saldo || 0), 0);
+  const P = projInv(), l = invs(), sm = Object.fromEntries(l.map(i => [i.id, saldoMes(i, M, P)])), hojeTot = l.reduce((s, i) => s + (+i.saldo || 0), 0);
+  const tot = l.reduce((s, i) => s + sm[i.id].v, 0), porD = k => l.filter(i => i.destino === k).reduce((s, i) => s + sm[i.id].v, 0);
+  const modo = M < MES_HOJE ? 'real' : M === MES_HOJE ? 'fim' : 'prev', nm = MESES[+M.slice(5) - 1].toLowerCase();
+  const rendAte = l.reduce((s, i) => s + (sm[i.id].rendAc || 0), 0);
   const n = (D.ajustes.notas || {})[M], alvo = k => n ? (n.itens.find(x => x.k === k && !/^Resgatar/.test(x.t)) || {}).v || 0 : 0;
   const apl = k => l.filter(i => i.destino === k).flatMap(i => i.movs || []).filter(m => m.data.slice(0, 7) === M).reduce((s, m) => s + (m.tipo === 'aplicar' ? +m.valor : m.tipo === 'resgatar' ? -m.valor : 0), 0);
   const metaMes = ['reserva', 'balao'].filter(k => alvo(k) > 0).map(k => `<div class="goal"><div class="h"><b>${k === 'reserva' ? '1º ' : '2º '}${DEST[k]}</b><span class="cap">${brl0(Math.max(0, apl(k)))} de ${brl0(alvo(k))} aplicados em ${esc(curto(M).toLowerCase())}</span></div><div class="q-bar"><i style="width:${pct(apl(k), alvo(k))}%${k === 'reserva' ? ';background:var(--ink)' : ''}"></i></div></div>`).join('');
-  $('#v-invest').innerHTML = `<div class="hero"><span class="lbl">Total investido</span><span class="big">${brl(tot)}</span>
+  $('#v-invest').innerHTML = `<div class="hero"><span class="lbl">${modo === 'real' ? `Total investido no fim de ${esc(nm)}` : modo === 'fim' ? `Previsto para o fim de ${esc(nm)}` : `Previsto para o fim de ${esc(nm)} de ${M.slice(0, 4)}`}</span><span class="big">${brl(tot)}</span>
+    ${modo !== 'real' ? `<span class="lbl">Hoje nos bancos: ${brl(hojeTot)}${rendAte > .5 ? ` · rendimento previsto até lá: ${brl(rendAte)}` : ''} · com os aportes do plano</span>` : ''}
     <div class="stats">${['reserva', 'balao', 'livre'].filter(k => k !== 'livre' || porD('livre')).map(k => `<div><span>${DEST[k]}</span><b>${brl0(porD(k))}</b></div>`).join('')}</div></div>` +
     (metaMes ? `<div class="q-card"><h2>Quanto aplicar em ${esc(MESES[+M.slice(5) - 1].toLowerCase())}</h2><p class="sub">Pela divisão da sobra do mês. Conta como aplicado o que você registrar com o botão Aplicar.</p>${metaMes}</div>` : '') +
     `<div class="cols">${l.map(i => {
       const ms = (i.movs || []).slice().sort((a, b) => (b.data + b.id).localeCompare(a.data + a.id)), k = 'inv-' + i.id;
       return `<div class="q-card inv"><div class="row" style="border:0;padding:0"><div><button class="n" data-act="invEdit" data-id="${esc(i.id)}"><b style="font:var(--text-title);font-size:20px">${esc(i.nome)}</b></button><div class="cap">${esc(DEST[i.destino] || 'Sem destino')}${i.produto ? ' · ' + esc(i.produto) : ''}</div></div><span></span><span></span></div>
-        <div class="saldo"><span class="cap">Saldo</span><b>${brl(i.saldo)}</b><span class="cap">${i.atualizado ? 'Atualizado em ' + esc(dbr(i.atualizado)) + '/' + i.atualizado.slice(2, 4) : 'Informe o saldo atual'}</span></div>
+        <div class="saldo">${sm[i.id].tipo === 'hoje' ? `<span class="cap">Saldo</span><b>${brl(i.saldo)}</b>` : `<span class="cap">${sm[i.id].tipo === 'real' ? 'Saldo no fim de ' + esc(nm) : 'Previsto para o fim de ' + esc(nm)}</span><b>${brl(sm[i.id].v)}</b>`}<span class="cap">${sm[i.id].tipo === 'hoje' || sm[i.id].tipo === 'real' ? '' : 'Hoje: ' + brl(i.saldo) + ' · '}${i.atualizado ? 'Atualizado em ' + esc(dbr(i.atualizado)) + '/' + i.atualizado.slice(2, 4) : 'Informe o saldo atual'}</span></div>
         <div class="acts" style="justify-content:flex-start;flex-wrap:wrap"><button class="q-btn q-btn--primary sm" data-act="invMov" data-t="aplicar" data-id="${esc(i.id)}">Aplicar</button><button class="q-btn sm" data-act="invMov" data-t="resgatar" data-id="${esc(i.id)}">Resgatar</button><button class="q-btn sm" data-act="invMov" data-t="saldo" data-id="${esc(i.id)}">Atualizar saldo</button></div>
         ${ms.length ? `<details data-k="${k}"${abertos.has(k) ? ' open' : ''}><summary><span class="cap">Histórico (${ms.length})</span><span></span></summary><div class="in">${ms.slice(0, 12).map(m => `<div class="row"><div><b>${{ aplicar: 'Aplicação', resgatar: 'Resgate', saldo: 'Saldo informado' }[m.tipo]}</b><div class="cap">${esc(dbr(m.data))}/${m.data.slice(2, 4)}${m.tipo === 'saldo' && m.rend ? ` · rendeu ${brl(m.rend)}` : ''}</div></div><div class="v${m.tipo === 'resgatar' ? ' neg' : ''}">${m.tipo === 'resgatar' ? '−' : ''}${brl(m.valor)}</div><button class="tag" data-act="invDel" data-id="${esc(i.id)}" data-m="${esc(m.id)}" aria-label="Apagar">×</button></div>`).join('')}</div></details>` : ''}</div>`;
     }).join('')}</div>
