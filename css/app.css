@@ -180,3 +180,8 @@ button.hrow.ent .l{color:var(--ink);font-weight:600}
 .hero .acum b{font:600 20px/1.2 var(--font-sans);font-variant-numeric:tabular-nums;white-space:nowrap}
 .hero .stats:has(> div:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
 #sform .lista{max-height:58vh;overflow:auto;margin:6px -4px 0;padding:0 4px}
+
+.inv .saldo{display:flex;flex-direction:column;gap:2px;margin:10px 0 4px}
+.inv .saldo b{font:var(--text-display);font-size:32px;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+.inv details summary{display:flex;justify-content:space-between;cursor:pointer;margin-top:8px}
+.inv .tag{min-width:28px}

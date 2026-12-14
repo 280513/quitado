@@ -166,8 +166,8 @@ function aprende(desc, cat) {
 /* ---------- navegação ---------- */
 function rota() {
   const h = location.hash.slice(1);
-  view = ['inicio', 'cartoes', 'plano', 'ajustes'].includes(h) ? h : 'inicio';
-  for (const v of ['inicio', 'cartoes', 'plano', 'ajustes']) $('#v-' + v).hidden = v !== view;
+  view = ['inicio', 'cartoes', 'invest', 'plano', 'ajustes'].includes(h) ? h : 'inicio';
+  for (const v of ['inicio', 'cartoes', 'invest', 'plano', 'ajustes']) $('#v-' + v).hidden = v !== view;
   document.querySelectorAll('[data-v]').forEach(a => { if (a.dataset.v === view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
   render(); scrollTo(0, 0);
 }
@@ -184,7 +184,7 @@ document.addEventListener('toggle', e => { const d = e.target; if (d.dataset?.k)
 function render() {
   if ($('#app').hidden) return;
   $('#mes').textContent = nomeMes(M); statusSync();
-  ({ inicio: vInicio, cartoes: vCartoes, plano: vPlano, ajustes: vAjustes })[view]();
+  ({ inicio: vInicio, cartoes: vCartoes, invest: vInvest, plano: vPlano, ajustes: vAjustes })[view]();
 }
 const pct = (a, b) => b > 0 ? Math.min(100, a / b * 100) : 0;
 function rowItem(i) {
@@ -322,6 +322,48 @@ function vAjustes() {
   <div class="q-card"><h2>Envelopes do cartão</h2><p class="sub">Teto por mês para cada categoria. Zero = sem teto.</p>${CATS.map(([k, n]) => `<div class="hrow" style="grid-template-columns:minmax(0,1fr) 130px"><label for="env-${k}" class="l">${n}</label><input class="q-field" id="env-${k}" data-env="${k}" inputmode="decimal" value="${fmtIn(e[k] || 0)}"></div>`).join('')}</div>
   <div class="q-card"><h2>Aparência</h2><div class="seg" id="tema">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, n]) => `<button type="button" data-tema="${k}" aria-pressed="${tema === k}">${n}</button>`).join('')}</div></div>
   <div class="q-card"><h2>Dados</h2><p class="sub">${sb ? (user ? 'Conectado como ' + esc(user.email) : '') : 'Modo local: os dados ficam só neste aparelho até o Supabase ser configurado.'}</p><div class="acts" style="justify-content:flex-start"><button class="q-btn q-btn--primary" data-act="excel">Baixar Excel</button><label class="q-btn" for="planoArq2">Adicionar meses de um arquivo</label><input type="file" id="planoArq2" class="planoArq" accept=".json,application/json" hidden>${user ? '<button class="q-btn" data-act="sair">Sair</button>' : ''}</div><p class="cap">Categorias aprendidas: ${Object.keys(D.ajustes.regras || {}).length}</p></div>`;
+}
+
+
+/* ---------- investimentos ---------- */
+const DEST = { reserva: 'Reserva de emergência', balao: 'Fundo do balão', livre: 'Livre' };
+const invs = () => D.ajustes.investimentos || [];
+const salvaInvs = l => gravaAjustes({ ...D.ajustes, investimentos: l });
+function vInvest() {
+  const l = invs(), tot = l.reduce((s, i) => s + (+i.saldo || 0), 0), porD = k => l.filter(i => i.destino === k).reduce((s, i) => s + (+i.saldo || 0), 0);
+  const n = (D.ajustes.notas || {})[M], alvo = k => n ? (n.itens.find(x => x.k === k && !/^Resgatar/.test(x.t)) || {}).v || 0 : 0;
+  const apl = k => l.filter(i => i.destino === k).flatMap(i => i.movs || []).filter(m => m.data.slice(0, 7) === M).reduce((s, m) => s + (m.tipo === 'aplicar' ? +m.valor : m.tipo === 'resgatar' ? -m.valor : 0), 0);
+  const metaMes = ['reserva', 'balao'].filter(k => alvo(k) > 0).map(k => `<div class="goal"><div class="h"><b>${k === 'reserva' ? '1º ' : '2º '}${DEST[k]}</b><span class="cap">${brl0(Math.max(0, apl(k)))} de ${brl0(alvo(k))} aplicados em ${esc(curto(M).toLowerCase())}</span></div><div class="q-bar"><i style="width:${pct(apl(k), alvo(k))}%${k === 'reserva' ? ';background:var(--ink)' : ''}"></i></div></div>`).join('');
+  $('#v-invest').innerHTML = `<div class="hero"><span class="lbl">Total investido</span><span class="big">${brl(tot)}</span>
+    <div class="stats">${['reserva', 'balao', 'livre'].filter(k => k !== 'livre' || porD('livre')).map(k => `<div><span>${DEST[k]}</span><b>${brl0(porD(k))}</b></div>`).join('')}</div></div>` +
+    (metaMes ? `<div class="q-card"><h2>Quanto aplicar em ${esc(MESES[+M.slice(5) - 1].toLowerCase())}</h2><p class="sub">Pela divisão da sobra do mês. Conta como aplicado o que você registrar com o botão Aplicar.</p>${metaMes}</div>` : '') +
+    `<div class="cols">${l.map(i => {
+      const ms = (i.movs || []).slice().sort((a, b) => (b.data + b.id).localeCompare(a.data + a.id)), k = 'inv-' + i.id;
+      return `<div class="q-card inv"><div class="row" style="border:0;padding:0"><div><button class="n" data-act="invEdit" data-id="${esc(i.id)}"><b style="font:var(--text-title);font-size:20px">${esc(i.nome)}</b></button><div class="cap">${esc(DEST[i.destino] || 'Sem destino')}${i.produto ? ' · ' + esc(i.produto) : ''}</div></div><span></span><span></span></div>
+        <div class="saldo"><span class="cap">Saldo</span><b>${brl(i.saldo)}</b><span class="cap">${i.atualizado ? 'Atualizado em ' + esc(dbr(i.atualizado)) + '/' + i.atualizado.slice(2, 4) : 'Informe o saldo atual'}</span></div>
+        <div class="acts" style="justify-content:flex-start;flex-wrap:wrap"><button class="q-btn q-btn--primary sm" data-act="invMov" data-t="aplicar" data-id="${esc(i.id)}">Aplicar</button><button class="q-btn sm" data-act="invMov" data-t="resgatar" data-id="${esc(i.id)}">Resgatar</button><button class="q-btn sm" data-act="invMov" data-t="saldo" data-id="${esc(i.id)}">Atualizar saldo</button></div>
+        ${ms.length ? `<details data-k="${k}"${abertos.has(k) ? ' open' : ''}><summary><span class="cap">Histórico (${ms.length})</span><span></span></summary><div class="in">${ms.slice(0, 12).map(m => `<div class="row"><div><b>${{ aplicar: 'Aplicação', resgatar: 'Resgate', saldo: 'Saldo informado' }[m.tipo]}</b><div class="cap">${esc(dbr(m.data))}/${m.data.slice(2, 4)}${m.tipo === 'saldo' && m.rend ? ` · rendeu ${brl(m.rend)}` : ''}</div></div><div class="v${m.tipo === 'resgatar' ? ' neg' : ''}">${m.tipo === 'resgatar' ? '−' : ''}${brl(m.valor)}</div><button class="tag" data-act="invDel" data-id="${esc(i.id)}" data-m="${esc(m.id)}" aria-label="Apagar">×</button></div>`).join('')}</div></details>` : ''}</div>`;
+    }).join('')}</div>
+    <div class="acts" style="justify-content:flex-start"><button class="q-btn" data-act="invNovo">Novo investimento</button></div>`;
+}
+function invForm(i) {
+  abre(`<h2>${i ? 'Editar investimento' : 'Novo investimento'}</h2><label for="in">Nome</label><input id="in" class="q-field" value="${esc(i?.nome || '')}" placeholder="Ex.: Caixa" autofocus>
+    <label for="ip">Onde está aplicado (opcional)</label><input id="ip" class="q-field" value="${esc(i?.produto || '')}" placeholder="Ex.: CDB liquidez diária, Caixinha, Tesouro Selic">
+    <label>Para que é este dinheiro</label><div class="seg" id="idest">${Object.entries(DEST).map(([k, n]) => `<button type="button" data-d="${k}" aria-pressed="${(i?.destino || 'livre') === k}">${n.replace(' de emergência', '')}</button>`).join('')}</div>` + (i ? '' : `<label for="is">Saldo atual</label><input id="is" class="q-field money" inputmode="decimal" placeholder="0,00">`),
+    () => { const nome = $('#in').value.trim(); if (!nome) return false; const destino = $('#idest').dataset.v || 'livre', produto = $('#ip').value.trim(), l = invs().slice();
+      if (i) { const x = l.findIndex(y => y.id === i.id); l[x] = { ...i, nome, destino, produto }; salvaInvs(l); toast(`${nome} atualizado`); return; }
+      const sv = num($('#is').value || '0') || 0, hj = iso(hoje); salvaInvs([...l, { id: uid(), nome, destino, produto, saldo: sv, atualizado: sv ? hj : null, movs: sv ? [{ id: uid(), tipo: 'saldo', valor: sv, data: hj }] : [] }]); toast(`${nome} criado`); },
+    i ? 'Salvar' : 'Criar', i ? `<button type="button" class="q-btn q-btn--danger" id="idel" style="margin-right:auto">Excluir</button>` : '');
+  pickChips('idest', 'data-d');
+  if (i) $('#idel').onclick = () => { if ($('#idel').dataset.ok) { salvaInvs(invs().filter(y => y.id !== i.id)); sheet.close(); toast('Investimento excluído'); } else { $('#idel').dataset.ok = 1; $('#idel').textContent = 'Excluir com o histórico?'; } };
+}
+function invMov(i, tipo) {
+  const tit = { aplicar: 'Aplicar', resgatar: 'Resgatar', saldo: 'Atualizar saldo' }[tipo];
+  abre(`<h2>${tit} · ${esc(i.nome)}</h2><p class="cap">Saldo atual ${brl(i.saldo)}${tipo === 'saldo' ? '. Digite o saldo que aparece no app do banco: a diferença entra como rendimento.' : ''}</p><label for="mv">${tipo === 'saldo' ? 'Saldo hoje' : 'Valor'}</label><input id="mv" class="q-field money" inputmode="decimal" value="${tipo === 'saldo' ? fmtIn(i.saldo) : ''}" placeholder="0,00" autofocus><label for="md">Data</label><input id="md" class="q-field" type="date" value="${iso(hoje)}">`,
+    () => { const v = num($('#mv').value); if (v === null || v < 0) return false; const data = $('#md').value || iso(hoje), l = invs().slice(), x = l.findIndex(y => y.id === i.id);
+      const saldo = r2(tipo === 'aplicar' ? +i.saldo + v : tipo === 'resgatar' ? +i.saldo - v : v);
+      const mov = { id: uid(), tipo, valor: v, data }; if (tipo === 'saldo') mov.rend = r2(v - (+i.saldo || 0));
+      l[x] = { ...i, saldo, atualizado: data, movs: [...(i.movs || []), mov] }; salvaInvs(l); toast(`${i.nome}: saldo ${brl(saldo)}`); }, tit);
 }
 
 /* ---------- folha (dialog) ---------- */
@@ -494,6 +536,12 @@ document.addEventListener('click', e => {
       () => { const v = num($('#pv').value); if (v === null) return false; const ex = pagOf(ref, M); grava('pagamentos', { id: ex?.id || uid(), ref, mes: M, valor: v, data: $('#pd').value || iso(hoje) }); toast(`${i.nome}: ${g[3].toLowerCase()} ${brl(v)}`); }, g[2]); }
   if (a === 'desfazer') { const p = pagOf(ref, M); if (p) { apaga('pagamentos', p.id); toast('Marcação desfeita'); if (sheet.open && sform.dataset.grupo) abreGrupo(sform.dataset.grupo); } }
   if (a === 'grupo') abreGrupo(t.dataset.g);
+  if (a === 'invNovo') invForm();
+  if (a === 'invEdit') invForm(invs().find(i => i.id === t.dataset.id));
+  if (a === 'invMov') invMov(invs().find(i => i.id === t.dataset.id), t.dataset.t);
+  if (a === 'invDel') { const l = invs().slice(), x = l.findIndex(i => i.id === t.dataset.id), i = l[x], m = (i.movs || []).find(y => y.id === t.dataset.m); if (!m) return;
+    const saldo = r2(m.tipo === 'aplicar' ? +i.saldo - m.valor : m.tipo === 'resgatar' ? +i.saldo + +m.valor : +i.saldo - (m.rend || 0));
+    l[x] = { ...i, saldo, movs: i.movs.filter(y => y.id !== m.id) }; salvaInvs(l); toast('Lançamento apagado'); }
   if (a === 'editar') { const i = achaRef(ref); if (!i) return; if (i.k) return formCartao(i.k);
     abre(`<h2>Editar conta</h2>` + formConta(i.c), () => salvaConta(i.c), 'Salvar', `<button type="button" class="q-btn q-btn--danger" id="kdel" style="margin-right:auto">Excluir</button>`);
     $('#kdel').onclick = () => { if ($('#kdel').dataset.ok) { apaga('contas', i.c.id); D.pagamentos.filter(p => p.ref === i.ref).forEach(p => apaga('pagamentos', p.id)); sheet.close(); toast('Conta excluída'); } else { $('#kdel').dataset.ok = 1; $('#kdel').textContent = 'Excluir em todos os meses?'; } }; }
