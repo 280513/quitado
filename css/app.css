@@ -169,3 +169,14 @@ details.q-card>.in{padding:0 16px 10px}
 .lg i{width:10px;height:10px;border-radius:3px;flex:none}
 .nota .row{grid-template-columns:minmax(0,1fr) auto}
 .nota .row>span{display:none}
+
+button.hrow{width:100%;background:none;border:0;padding:6px 0;color:inherit;text-align:left;cursor:pointer;grid-template-columns:118px minmax(0,1fr) 84px 14px;border-radius:8px}
+button.hrow:hover .l{color:var(--accent)}
+button.hrow .ch{color:var(--ink-secondary);font-size:18px;line-height:1}
+button.hrow.ent{border-top:1px solid var(--line, rgba(0,0,0,.08));margin-top:6px;padding-top:10px}
+button.hrow.ent .l{color:var(--ink);font-weight:600}
+.hero .acum{display:flex;justify-content:space-between;align-items:center;gap:12px;background:rgba(255,255,255,.14);border-radius:14px;padding:10px 14px;margin-top:6px}
+.hero .acum span{font:600 14px/1.25 var(--font-sans)}.hero .acum small{font:var(--text-caption);opacity:.8}
+.hero .acum b{font:600 20px/1.2 var(--font-sans);font-variant-numeric:tabular-nums;white-space:nowrap}
+.hero .stats:has(> div:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+#sform .lista{max-height:58vh;overflow:auto;margin:6px -4px 0;padding:0 4px}
