@@ -237,6 +237,24 @@ function metas() {
     return `<div class="goal"><div class="h"><b>${esc(c.nome)}</b><span class="cap">${brl0(feito)} de ${brl0(alvo)}</span></div><div class="q-bar"><i class="soft" style="width:${Math.round(ritmo)}%"></i><i style="width:${pct(feito, alvo)}%"></i></div><span class="cap">${feito >= alvo ? 'Meta do ano completa' : passados.length ? `No ritmo atual chega a ${Math.round(ritmo)}% em dezembro` : `Começa em ${esc(nomeMes(meses[0] || M).toLowerCase())}`}</span></div>`;
   }).join('')}</div>`;
 }
+const COR_NOTA = { balao: 'var(--accent)', reserva: 'var(--ink)', lazer: 'var(--accent-soft)' };
+function notaSobra(m = M) {
+  const n = (D.ajustes.notas || {})[m]; if (!n) return '';
+  const pos = n.itens.filter(i => i.v > 0);
+  return `<div class="q-card nota"><h2>O que fazer com a sobra</h2><p class="sub">${esc(n.sub)}</p>` +
+    (pos.length ? `<div class="split">${pos.map(i => `<i style="flex:${i.v};background:${COR_NOTA[i.k] || 'var(--ink-secondary)'}"></i>`).join('')}</div>` : '') +
+    n.itens.map(i => `<div class="row"><div><b class="lg"><i style="background:${COR_NOTA[i.k] || 'var(--ink-secondary)'}"></i>${esc(i.t)}</b><div class="cap">${esc(i.d)}</div></div><div class="v${i.v < 0 ? ' neg' : ''}">${brl(i.v)}</div><span></span></div>`).join('') +
+    (n.texto ? `<p class="cap">${esc(n.texto)}</p>` : '') + `</div>`;
+}
+function planoSobra(ano) {
+  const N = D.ajustes.notas || {}, ks = Object.keys(N).filter(k => k <= `${ano}-12`).sort(); if (!ks.length) return '';
+  const alvo = +D.ajustes.alvoBalao || 0, ult = N[ks[ks.length - 1]], ate = ks.filter(k => k <= (M < ks[0] ? ks[0] : M)).pop(), at = N[ate] || {};
+  const lin = ks.filter(k => k.startsWith(ano) || k < `${ano}-01`).map(k => { const n = N[k], g = t => (n.itens.find(i => i.k === t) || {}).v || 0; return `<div class="set" style="grid-template-columns:52px repeat(3,minmax(0,1fr))"><b>${curto(k)}${k.slice(2, 4) !== ano.slice(2) ? '/' + k.slice(2, 4) : ''}</b><span class="v">${brl0(g('balao'))}</span><span class="v">${brl0(g('reserva'))}</span><span class="v">${brl0(g('lazer'))}</span></div>`; }).join('');
+  return `<div class="q-card"><h2>Fundo do balão e reserva</h2>
+  <div class="goal"><div class="h"><b>Fundo do balão</b><span class="cap">${brl0(at.fundo || 0)} até ${esc(nomeMes(ate || ks[0]).toLowerCase())} · precisa de ${brl0(alvo)} em novembro</span></div><div class="q-bar"><i style="width:${pct(at.fundo || 0, alvo)}%"></i></div></div>
+  <div class="goal"><div class="h"><b>Reserva de emergência</b><span class="cap">${brl0(at.reserva || 0)} até ${esc(nomeMes(ate || ks[0]).toLowerCase())} · ${brl0(ult.reserva || 0)} em dezembro</span></div><div class="q-bar"><i style="width:${pct(at.reserva || 0, ult.reserva || 1)}%;background:var(--ink)"></i></div></div></div>
+  <div class="q-card span"><h2>Divisão da sobra mês a mês</h2><div class="set" style="grid-template-columns:52px repeat(3,minmax(0,1fr));border:0"><span></span><span class="cap v">Balão</span><span class="cap v">Reserva</span><span class="cap v">Lazer</span></div>${lin}</div>`;
+}
 function vInicio() {
   const el = $('#v-inicio');
   if (!D.contas.length && !D.cartoes.length) {
@@ -245,7 +263,7 @@ function vInicio() {
   }
   const r = totais(M), ult = [...D.compras].sort((a, b) => (b.data + b.updated_at).localeCompare(a.data + a.updated_at)).slice(0, 5);
   const ini = planoIni(), m0 = ini && addM(M, -2) < ini ? (ini > M ? M : ini) : addM(M, -2), meses = Array.from({ length: 6 }, (_, i) => addM(m0, i));
-  el.innerHTML = hero(r) + vencendo() + `<div class="cols">${grafCategorias()}${grafSobra(meses)}${grafFaturas()}${metas()}` +
+  el.innerHTML = hero(r) + vencendo() + notaSobra() + `<div class="cols">${grafCategorias()}${grafSobra(meses)}${grafFaturas()}${metas()}` +
     `<div class="q-card span"><h2>Últimas compras</h2>${ult.length ? ult.map(rowCompra).join('') : '<p class="cap">Nenhuma compra lançada. Toque no + para lançar a primeira.</p>'}</div></div>`;
 }
 function rowCompra(c) {
@@ -255,7 +273,7 @@ function rowCompra(c) {
 function vContas() {
   const its = itens(M), r = totais(M);
   const gs = GRUPOS.map(g => [g, its.filter(i => G(i.grupo) === g)]).filter(([, l]) => l.length);
-  $('#v-contas').innerHTML = hero(r) + vencendo() + `<p class="sec">Toque num grupo para abrir · toque no nome para editar</p>` +
+  $('#v-contas').innerHTML = hero(r) + vencendo() + notaSobra() + `<p class="sec">Toque num grupo para abrir · toque no nome para editar</p>` +
     (gs.length ? gs.map(([g, l]) => {
       const ok = l.filter(i => i.p).length, k = 'g-' + g[0];
       return `<details class="q-card" data-k="${k}"${abertos.has(k) ? ' open' : ''}><summary><span><b>${g[1]}</b><br><span class="cap">${ok === l.length ? 'Tudo ' + g[3].toLowerCase() : `${ok} de ${l.length}`}</span></span><b class="v">${brl0(l.reduce((s, i) => s + i.ef, 0))}</b></summary><div class="in">${l.sort((a, b) => (a.p ? 1 : 0) - (b.p ? 1 : 0) || a.dia - b.dia).map(rowItem).join('')}</div></details>`;
@@ -283,8 +301,8 @@ function vCartoes() {
 function vPlano() {
   const ano = M.slice(0, 4), meses = Array.from({ length: 12 }, (_, i) => `${ano}-${String(i + 1).padStart(2, '0')}`);
   const saldo = meses.reduce((s, m) => s + totais(m).sobra, 0);
-  $('#v-plano').innerHTML = `<div class="hero"><span class="lbl">Saldo previsto de ${ano} depois das metas</span><span class="big">${brl(saldo)}</span><span class="lbl">${saldo < 0 ? `Para empatar, faltam cerca de ${brl0(-saldo / 12)} por mês` : 'O ano fecha no azul'}</span></div>
-  <div class="cols">${metas()}${grafFaturas()}<div class="span">${grafSobra(meses)}</div></div>
+  $('#v-plano').innerHTML = `<div class="hero"><span class="lbl">Soma das sobras de ${ano}${D.ajustes.notas ? ' (novembro usa o fundo do balão)' : ' depois das metas'}</span><span class="big">${brl(saldo)}</span><span class="lbl">${D.ajustes.notas ? 'Veja abaixo quanto guardar para o balão e para a reserva' : saldo < 0 ? `Para empatar, faltam cerca de ${brl0(-saldo / 12)} por mês` : 'O ano fecha no azul'}</span></div>
+  <div class="cols">${planoSobra(ano)}${metas()}${grafFaturas()}<div class="span">${grafSobra(meses)}</div></div>
   <p class="sec">Guia financeiro · toque para abrir</p>
   ${(D.ajustes.guia || GUIA).map(([t, h], i) => `<details class="q-card prose" data-k="guia${i}"${abertos.has('guia' + i) ? ' open' : ''}><summary><b>${t}</b><span></span></summary><div class="in">${h}</div></details>`).join('')}
   <p class="cap">Orientações gerais de organização financeira, não recomendação de investimento personalizada.</p>`;

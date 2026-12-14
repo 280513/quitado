@@ -162,3 +162,10 @@ details.q-card>.in{padding:0 16px 10px}
 .set input{min-height:40px;padding:8px 10px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 @media (max-width:420px){.sync span{display:none}.sync{padding:8px}.ic{width:40px;height:40px}}
+
+.split{display:flex;gap:3px;height:12px;border-radius:6px;overflow:hidden}
+.split i{display:block;min-width:4px}
+.lg{display:flex;align-items:center;gap:8px;font:600 15px/1.3 var(--font-sans)}
+.lg i{width:10px;height:10px;border-radius:3px;flex:none}
+.nota .row{grid-template-columns:minmax(0,1fr) auto}
+.nota .row>span{display:none}
