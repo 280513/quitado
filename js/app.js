@@ -591,7 +591,7 @@ async function excel() {
     const ms = []; for (let m = ini; m <= fim; m = addM(m, 1)) ms.push(m);
     const lbl = m => `${curto(m)}/${m.slice(2, 4)}`, periodo = `${lbl(ms[0]).toLowerCase()} a ${lbl(ms[ms.length - 1]).toLowerCase()}`, dBR = d => d ? d.split('-').reverse().join('/') : '';
     const wb = new ExcelJS.Workbook(); wb.creator = 'Quitado'; wb.created = new Date(); wb.calcProperties = { fullCalcOnLoad: true };
-    const BRL = '"R$" #,##0.00;-"R$" #,##0.00', BRL0 = BRL, PCT = '0%';
+    const BRL = '"R$" #,##0.00;-"R$" #,##0.00', BRL0 = BRL, PCT = '0.00%';
     const font = (o = {}) => ({ name: 'Calibri', size: 11, color: { argb: XC.ink }, ...o });
     const fill = c => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: c } });
     const borda = { bottom: { style: 'thin', color: { argb: XC.line } } };
