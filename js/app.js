@@ -573,9 +573,14 @@ async function lerImagens(fs, fat, prog) {
   if (!window.Tesseract) await new Promise((ok, er) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js'; s.onload = ok; s.onerror = er; document.head.appendChild(s); });
   const w = await Tesseract.createWorker('por', 1, { logger: m => m.status === 'recognizing text' && prog && prog(m.progress) });
   let linhas = [];
-  try { for (let k = 0; k < fs.length; k++) { if (prog) prog(0, k + 1, fs.length); const { data } = await w.recognize(fs[k]); linhas = linhas.concat(data.text.split(/\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean), ['@@fim']); } }
+  try { for (let k = 0; k < fs.length; k++) { if (prog) prog(0, k + 1, fs.length); const { data } = await w.recognize(await prepImg(fs[k])); linhas = linhas.concat(data.text.split(/\n/).map(l => l.replace(/\s+/g, ' ').trim()).filter(Boolean), ['@@fim']); } }
   finally { await w.terminate(); }
   return lerLinhasFlex(linhas, fat);
+}
+async function prepImg(f) {
+  try { const b = await createImageBitmap(f), e = b.width < 1100 ? 2 : 1, c = document.createElement('canvas'); c.width = b.width * e; c.height = b.height * e;
+    const g = c.getContext('2d'); g.filter = 'grayscale(1) contrast(1.2)'; g.imageSmoothingQuality = 'high'; g.drawImage(b, 0, 0, c.width, c.height); return c; }
+  catch (e) { return f; }
 }
 function lerLinhasFlex(linhas, fat) {
   const [fy, fm] = (fat || M).split('-').map(Number), out = [], hj = iso(hoje);
