@@ -199,3 +199,28 @@ button.hrow.ent .l{color:var(--ink);font-weight:600}
 button.side-link{background:none;border:0;text-align:left;font:inherit;cursor:pointer}
 .side-link + .side-link{margin-top:0}
 @media (max-width:420px){.top .ic[data-act]{width:34px}}
+
+.mshort{display:none}
+.imp-cta{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px dashed var(--accent-soft);color:var(--ink);cursor:pointer;font:inherit;padding:14px 16px}
+.imp-cta b{display:block;font:var(--text-heading)}
+.imp-cta .cap{display:block}
+.imp-cta .imp-ic{width:36px;height:36px;border-radius:50%;background:var(--accent-tint);color:var(--accent);display:grid;place-items:center;font-size:18px;flex:none}
+.imp-cta .ch{margin-left:auto;color:var(--ink-secondary);font-size:20px}
+.imp-cta:hover{border-color:var(--accent)}
+.q-card h2,.q-card .sub,.cap{overflow-wrap:anywhere}
+@media (max-width:560px){
+  .mlong{display:none}.mshort{display:inline}
+  .top{gap:4px}.mnav{gap:2px}
+  .mes{font-size:17px;padding:8px 2px}
+  .top .ic{width:36px;height:36px;font-size:19px}
+  .hero .acum b{font-size:17px}
+  .hrow,button.hrow{grid-template-columns:minmax(84px,34%) minmax(40px,1fr) auto;gap:8px;font-size:13.5px}
+  button.hrow{grid-template-columns:minmax(84px,34%) minmax(40px,1fr) auto 12px}
+  .hrow .l{white-space:normal;overflow:visible;line-height:1.2}
+  .hrow .r{min-width:72px}
+  .main{padding-left:12px;padding-right:12px;padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+  .q-card{padding:16px 14px}
+  .hero .acum{gap:8px}
+  .hero .acum b,.hero .acum strong{white-space:nowrap}
+  .fab{width:52px;height:52px;right:16px}
+}

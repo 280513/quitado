@@ -184,7 +184,7 @@ const abertos = new Set();
 document.addEventListener('toggle', e => { const d = e.target; if (d.dataset?.k) d.open ? abertos.add(d.dataset.k) : abertos.delete(d.dataset.k); }, true);
 function render() {
   if ($('#app').hidden) return;
-  $('#mes').textContent = nomeMes(M); statusSync();
+  $('#mes').innerHTML = `<span class="mlong">${esc(MESES[+M.slice(5) - 1])}</span><span class="mshort">${esc(curto(M))}</span> ${M.slice(0, 4)}`; statusSync();
   ({ inicio: vInicio, cartoes: vCartoes, invest: vInvest, plano: vPlano, ajustes: vAjustes })[view]();
 }
 const pct = (a, b) => b > 0 ? Math.min(100, a / b * 100) : 0;
@@ -300,8 +300,8 @@ function vCartoes() {
   const tot = Object.values(e).reduce((s, x) => s + +x, 0), soma = pm.reduce((s, p) => s + p.valor, 0);
   let lst = cm.filter(c => (!filtroCartao || c.cartao_id === filtroCartao) && (!filtroCat || c.categoria === filtroCat) && (!busca || norm(c.descricao).includes(norm(busca))));
   lst.sort((a, b) => (b.data + b.updated_at).localeCompare(a.data + a.updated_at));
-  el.innerHTML = `<div class="cols">${faturas}</div><div class="q-card"><h2>Envelopes do mês</h2><p class="sub">${brl0(soma)} de ${brl0(tot)} nas faturas de ${esc(MESES[+M.slice(5) - 1].toLowerCase())}</p>${envs || '<p class="cap">Sem compras ainda.</p>'}</div>
-  <div class="q-card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><h2>Compras nas faturas do mês</h2><button class="q-btn sm" data-act="importar">Importar fatura</button></div>
+  el.innerHTML = `<button class="q-card imp-cta" data-act="importar"><span class="imp-ic" aria-hidden="true">⇪</span><span><b>Importar fatura</b><span class="cap">Arquivo PDF ou CSV do banco: cada compra entra no cartão já com categoria</span></span><span class="ch" aria-hidden="true">›</span></button><div class="cols">${faturas}</div><div class="q-card"><h2>Envelopes do mês</h2><p class="sub">${brl0(soma)} de ${brl0(tot)} nas faturas de ${esc(MESES[+M.slice(5) - 1].toLowerCase())}</p>${envs || '<p class="cap">Sem compras ainda.</p>'}</div>
+  <div class="q-card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap"><h2>Compras nas faturas do mês</h2><button class="q-btn sm" data-act="importar">Importar PDF ou CSV</button></div>
   <input class="q-field" id="busca" type="search" placeholder="Buscar compra" value="${esc(busca)}" aria-label="Buscar compra">
   <div class="chips" id="fcart"><button class="q-chip" data-fc="" aria-pressed="${!filtroCartao}">Todos</button>${D.cartoes.map(k => `<button class="q-chip" data-fc="${esc(k.id)}" aria-pressed="${filtroCartao === k.id}">${esc(k.nome)}</button>`).join('')}</div>
   <div class="chips" id="fcat"><button class="q-chip" data-fk="" aria-pressed="${!filtroCat}">Todas</button>${CATS.map(([k, n]) => `<button class="q-chip" data-fk="${k}" aria-pressed="${filtroCat === k}">${n}</button>`).join('')}</div>
@@ -480,7 +480,7 @@ function novoLancamento() {
   let modo = D.cartoes.length ? 'compra' : 'conta';
   const desenha = () => {
     const seg = `<div class="seg" id="smodo">${[['compra', 'Compra no cartão'], ['conta', 'Conta'], ['entrada', 'Entrada'], ...(invs().length ? [['invest', 'Investimento']] : [])].map(([k, n]) => `<button type="button" data-m="${k}" aria-pressed="${modo === k}">${n}</button>`).join('')}</div>`;
-    if (modo === 'compra') { const f = formCompra(); abre(`<h2>Lançar compra</h2>${seg}` + f.html, () => salvaCompra(f.c), 'Lançar'); ligaCompra(f.c, true); }
+    if (modo === 'compra') { const f = formCompra(); abre(`<h2>Lançar compra</h2>${seg}<button type="button" class="lnk" data-act="importar" style="margin:6px 0 2px">Tem o arquivo da fatura? Importar PDF ou CSV ›</button>` + f.html, () => salvaCompra(f.c), 'Lançar'); ligaCompra(f.c, true); }
     else if (modo === 'invest') { const l = invs(), n = (D.ajustes.notas || {})[M], suj = k => n ? (n.itens.find(x => x.k === k && !/^Resgatar/.test(x.t)) || {}).v : 0;
       const dt = M === MES_HOJE ? iso(hoje) : `${M}-05`, pri = l.find(i => i.destino === 'reserva') || l[0];
       abre(`<h2>Lançar investimento</h2>${seg}<p class="cap">O valor aplicado sai da sobra de ${esc(nomeMes(M).toLowerCase())}. O resgate volta para ela.</p>
@@ -558,12 +558,41 @@ function lerFatura(txt) {
   const neg = out.filter(x => x.credito).length; if (neg > out.length / 2) out.forEach(x => x.credito = !x.credito);
   return out.filter(x => !x.credito);
 }
+async function lerPDF(f, fat) {
+  if (!window.pdfjsLib) { await new Promise((ok, er) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/pdf.min.js'; s.onload = ok; s.onerror = er; document.head.appendChild(s); });
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/pdf.worker.min.js'; }
+  const pdf = await pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise, linhas = [];
+  for (let n = 1; n <= pdf.numPages; n++) {
+    const its = (await (await pdf.getPage(n)).getTextContent()).items.filter(i => i.str.trim()), rows = [];
+    for (const i of its) { const y = i.transform[5], x = i.transform[4]; let r = rows.find(r => Math.abs(r.y - y) < 3); if (!r) rows.push(r = { y, p: [] }); r.p.push({ x, s: i.str }); }
+    rows.sort((a, b) => b.y - a.y).forEach(r => linhas.push(r.p.sort((a, b) => a.x - b.x).map(p => p.s).join(' ').replace(/\s+/g, ' ').trim()));
+  }
+  return lerLinhasFatura(linhas, fat);
+}
+const MES3 = ['JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN', 'JUL', 'AGO', 'SET', 'OUT', 'NOV', 'DEZ'];
+function lerLinhasFatura(linhas, fat) {
+  const [fy, fm] = (fat || M).split('-').map(Number), out = [];
+  const re = /^(\d{1,2})[\s\/.-]+([A-Za-zÇç]{3}|\d{1,2})(?:[\s\/.-]+(\d{2,4}))?\s+(.+?)\s+([-−–]\s*)?(?:R\$\s*)?([-−–]\s*)?(\d{1,3}(?:\.\d{3})*,\d{2})$/;
+  for (const l of linhas) {
+    const m = l.match(re); if (!m) continue;
+    const mm = /\d/.test(m[2]) ? +m[2] : MES3.indexOf(norm(m[2]).toUpperCase().replace('C', 'C')) + 1, dd = +m[1];
+    if (!mm || mm > 12 || dd < 1 || dd > 31) continue;
+    const yy = m[3] ? (m[3].length === 2 ? 2000 + +m[3] : +m[3]) : (mm > fm ? fy - 1 : fy);
+    let t = m[4].replace(/[•*·]{2,}\s*\d{4}/g, '').replace(/\s+/g, ' ').trim();
+    if (!t || /^(r\$|usd|us\$)$/i.test(t)) continue;
+    if (/pagamento|saldo|total|fatura anterior|credito de|estorno|limite|encargos rotativo|vencimento/i.test(norm(t))) continue;
+    if (m[5] || m[6]) continue;
+    const v = num(m[7]); if (!v) continue;
+    out.push({ data: `${yy}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`, descricao: t.slice(0, 120), valor: v });
+  }
+  return out;
+}
 function importar() {
   const k0 = filtroCartao || D.cartoes[0]?.id;
-  abre(`<h2>Importar fatura</h2><p class="cap">Arquivo CSV do app do banco (Nubank: Fatura › Exportar; Mercado Pago: extrato em CSV). As compras já lançadas com a mesma data e valor ficam desmarcadas.</p>
+  abre(`<h2>Importar fatura</h2><p class="cap">Escolha o arquivo da fatura em <b>PDF ou CSV</b> (Nubank, Mercado Pago ou outro banco). Cada compra vira um lançamento no cartão, com a categoria sugerida. As que já foram lançadas, com a mesma data e valor, ficam desmarcadas.</p>
   <label>Cartão</label><div class="chips wrap" id="icart">${D.cartoes.map(k => `<button type="button" class="q-chip" data-k="${esc(k.id)}" aria-pressed="${k.id === k0}">${esc(k.nome)}</button>`).join('')}</div>
   <label for="ifat">Fatura de</label><input id="ifat" class="q-field" type="month" value="${M}">
-  <label for="iarq">Arquivo</label><input id="iarq" class="q-field" type="file" accept=".csv,text/csv,text/plain">
+  <label for="iarq">Arquivo</label><input id="iarq" class="q-field" type="file" accept=".csv,.pdf,text/csv,text/plain,application/pdf">
   <div id="iprev"></div>`, () => {
     const linhas = [...document.querySelectorAll('#iprev [data-i]')].filter(x => x.querySelector('input').checked);
     if (!linhas.length) { toast('Nada selecionado'); return false; }
@@ -573,11 +602,17 @@ function importar() {
   }, 'Importar');
   pickChips('icart', 'data-k'); let imp = [];
   $('#iarq').onchange = async () => {
-    const f = $('#iarq').files[0]; if (!f) return; const txt = await f.text(); imp = lerFatura(txt);
+    const f = $('#iarq').files[0]; if (!f) return;
+    const mn = f.name.match(/(20\d{2})[-_.]?(\d{2})/); if (mn && +mn[2] >= 1 && +mn[2] <= 12) $('#ifat').value = `${mn[1]}-${mn[2]}`;
+    if (/visa|master|nubank|nu_/i.test(f.name)) { const k = D.cartoes.find(c => /nu/i.test(c.nome)); if (k) $('#icart').querySelector(`[data-k="${k.id}"]`)?.click(); }
+    if (/mercado|mp_/i.test(f.name)) { const k = D.cartoes.find(c => /mercado/i.test(c.nome)); if (k) $('#icart').querySelector(`[data-k="${k.id}"]`)?.click(); }
+    $('#iprev').innerHTML = '<p class="cap">Lendo o arquivo…</p>';
+    try { imp = /\.pdf$/i.test(f.name) || f.type === 'application/pdf' ? await lerPDF(f, $('#ifat').value) : lerFatura(await f.text()); }
+    catch (e) { console.error(e); imp = []; }
     const cart = $('#icart').dataset.v;
     const ja = c => D.compras.some(x => x.cartao_id === cart && x.data === c.data && parcelasDe(x).concat([{ valor: +x.valor }]).some(p => Math.abs(p.valor - c.valor) < .01));
     imp.forEach(c => { c.cat = sugereCat(c.descricao); c.dup = ja(c); });
-    $('#iprev').innerHTML = imp.length ? `<p class="cap">${imp.length} compras · ${brl(imp.reduce((s, c) => s + c.valor, 0))}${imp.some(c => c.dup) ? ` · ${imp.filter(c => c.dup).length} já lançadas` : ''}</p><div class="imp">${imp.map((c, i) => `<div class="row" data-i="${i}"><input type="checkbox" aria-label="Importar ${esc(c.descricao)}"${c.dup ? '' : ' checked'}><div><div style="font-weight:600">${esc(c.descricao)}</div><div class="cap">${esc(dbr(c.data))}${c.dup ? ' · já lançada' : ''}</div></div><select aria-label="Categoria">${CATS.map(([k, n]) => `<option value="${k}"${k === c.cat ? ' selected' : ''}>${n}</option>`).join('')}</select><div class="v">${brl(c.valor)}</div></div>`).join('')}</div>` : '<p class="cap err">Não encontrei compras nesse arquivo. Confira se é o CSV da fatura.</p>';
+    $('#iprev').innerHTML = imp.length ? `<p class="cap">${imp.length} compras · ${brl(imp.reduce((s, c) => s + c.valor, 0))}${imp.some(c => c.dup) ? ` · ${imp.filter(c => c.dup).length} já lançadas` : ''}</p><div class="imp">${imp.map((c, i) => `<div class="row" data-i="${i}"><input type="checkbox" aria-label="Importar ${esc(c.descricao)}"${c.dup ? '' : ' checked'}><div><div style="font-weight:600">${esc(c.descricao)}</div><div class="cap">${esc(dbr(c.data))}${c.dup ? ' · já lançada' : ''}</div></div><select aria-label="Categoria">${CATS.map(([k, n]) => `<option value="${k}"${k === c.cat ? ' selected' : ''}>${n}</option>`).join('')}</select><div class="v">${brl(c.valor)}</div></div>`).join('')}</div>` : '<p class="cap err">Não encontrei compras nesse arquivo. Confira se é a fatura do cartão (PDF ou CSV). PDF escaneado, como foto, não dá para ler.</p>';
   };
 }
 
