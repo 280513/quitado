@@ -1,6 +1,6 @@
 // Quitado: guarda o app no aparelho para abrir sem internet.
-const V = 'quitado-v8';
-const ARQ = ['./', 'index.html', 'css/tokens.css?v=8', 'css/app.css?v=8', 'js/config.js?v=8', 'js/seed.js?v=8', 'js/app.js?v=8', 'manifest.webmanifest', 'icons/icon-192.png'];
+const V = 'quitado-v9';
+const ARQ = ['./', 'index.html', 'css/tokens.css?v=9', 'css/app.css?v=9', 'js/config.js?v=9', 'js/seed.js?v=9', 'js/app.js?v=9', 'manifest.webmanifest', 'icons/icon-192.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(ARQ)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', e => {

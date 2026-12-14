@@ -344,7 +344,54 @@ function vInvest() {
         <div class="acts" style="justify-content:flex-start;flex-wrap:wrap"><button class="q-btn q-btn--primary sm" data-act="invMov" data-t="aplicar" data-id="${esc(i.id)}">Aplicar</button><button class="q-btn sm" data-act="invMov" data-t="resgatar" data-id="${esc(i.id)}">Resgatar</button><button class="q-btn sm" data-act="invMov" data-t="saldo" data-id="${esc(i.id)}">Atualizar saldo</button></div>
         ${ms.length ? `<details data-k="${k}"${abertos.has(k) ? ' open' : ''}><summary><span class="cap">Histórico (${ms.length})</span><span></span></summary><div class="in">${ms.slice(0, 12).map(m => `<div class="row"><div><b>${{ aplicar: 'Aplicação', resgatar: 'Resgate', saldo: 'Saldo informado' }[m.tipo]}</b><div class="cap">${esc(dbr(m.data))}/${m.data.slice(2, 4)}${m.tipo === 'saldo' && m.rend ? ` · rendeu ${brl(m.rend)}` : ''}</div></div><div class="v${m.tipo === 'resgatar' ? ' neg' : ''}">${m.tipo === 'resgatar' ? '−' : ''}${brl(m.valor)}</div><button class="tag" data-act="invDel" data-id="${esc(i.id)}" data-m="${esc(m.id)}" aria-label="Apagar">×</button></div>`).join('')}</div></details>` : ''}</div>`;
     }).join('')}</div>
-    <div class="acts" style="justify-content:flex-start"><button class="q-btn" data-act="invNovo">Novo investimento</button></div>`;
+    <div class="acts" style="justify-content:flex-start"><button class="q-btn" data-act="invNovo">Novo investimento</button></div>` + grafInv();
+}
+
+/* projeção dos investimentos: CDB 100% do CDI, aporte entra no começo do mês e rende a partir do mês seguinte */
+const kV = v => { const a = Math.abs(v), t = a >= 1000 ? (a / 1000).toLocaleString('pt-BR', { maximumFractionDigits: a >= 10000 ? 0 : 1 }) + 'k' : Math.round(a).toString(); return (v < 0 ? '−' : '') + t; };
+const cdiCfg = () => ({ ini: 13.65, fim: 12.9, ...(D.ajustes.cdi || {}) });
+const aliqIR = meses => meses < 6 ? .225 : meses < 12 ? .2 : meses < 24 ? .175 : .15;
+function projInv() {
+  const N = D.ajustes.notas || {}, ks = Object.keys(N).sort(), l = invs(); if (!ks.length || !l.length) return null;
+  const ini = MES_HOJE > ks[0] ? MES_HOJE : ks[0], fimM = ks[ks.length - 1], c = cdiCfg();
+  const nM = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5) - +a.slice(5));
+  const tot = Math.max(1, nM(ks[0], fimM)), taxaAno = m => c.ini + (c.fim - c.ini) * Math.min(1, Math.max(0, nM(ks[0], m) / tot));
+  const taxa = m => Math.pow(1 + taxaAno(m) / 100, 1 / 12) - 1;
+  const aplicado = (i, m) => (i.movs || []).filter(x => x.data.slice(0, 7) === m).reduce((s, x) => s + (x.tipo === 'aplicar' ? +x.valor : 0), 0);
+  const plan = (k, m) => { const n = N[m]; if (!n) return { ap: 0, rg: 0 }; const it = n.itens.filter(x => x.k === k); return { ap: it.filter(x => !/^Resgatar/.test(x.t)).reduce((s, x) => s + x.v, 0), rg: it.filter(x => /^Resgatar/.test(x.t)).reduce((s, x) => s + x.v, 0) }; };
+  const st = l.map(i => ({ i, lots: [{ v: +i.saldo || 0, p: +i.saldo || 0, m: ini }], rendAc: 0, irPago: 0 }));
+  const meses = []; for (let m = ini; m <= fimM; m = addM(m, 1)) meses.push(m);
+  const linhas = meses.map(m => {
+    const r = { m, por: {} };
+    for (const x of st) {
+      const pl = plan(x.i.destino, m), ap = m === ini ? Math.max(0, pl.ap - aplicado(x.i, m)) : pl.ap;
+      let rend = 0; for (const lt of x.lots) if (lt.m < m) { const g = lt.v * taxa(m); lt.v += g; rend += g; }
+      if (ap > 0) x.lots.push({ v: ap, p: ap, m });
+      let falta = pl.rg, ir = 0; while (falta > .005 && x.lots.length) { const lt = x.lots[0], ganho = lt.v - lt.p, a = aliqIR(nM(lt.m, m)), liq = lt.v - ganho * a;
+        if (liq <= falta) { falta -= liq; ir += ganho * a; x.lots.shift(); } else { const f = falta / liq; ir += ganho * a * f; lt.v -= lt.v * f; lt.p -= lt.p * f; falta = 0; } }
+      x.rendAc += rend; x.irPago += ir;
+      const bruto = x.lots.reduce((s, lt) => s + lt.v, 0), irPend = x.lots.reduce((s, lt) => s + (lt.v - lt.p) * aliqIR(nM(lt.m, m)), 0);
+      r.por[x.i.id] = { ap, rg: pl.rg, rend, bruto, liq: bruto - irPend, rendAc: x.rendAc };
+    }
+    r.ap = l.reduce((s, i) => s + r.por[i.id].ap, 0); r.rend = l.reduce((s, i) => s + r.por[i.id].rend, 0); r.bruto = l.reduce((s, i) => s + r.por[i.id].bruto, 0); r.liq = l.reduce((s, i) => s + r.por[i.id].liq, 0);
+    return r;
+  });
+  return { l, linhas, taxaAno, c, rendTot: st.reduce((s, x) => s + x.rendAc, 0), irPago: st.reduce((s, x) => s + x.irPago, 0) };
+}
+const COR_INV = i => i.destino === 'reserva' ? 'var(--ink)' : i.destino === 'balao' ? 'var(--accent)' : 'var(--accent-soft)';
+function grafInv() {
+  const P = projInv(); if (!P) return '';
+  const { l, linhas } = P, mxA = Math.max(1, ...linhas.map(r => r.ap)), mxS = Math.max(1, ...linhas.map(r => r.bruto)), ult = linhas[linhas.length - 1];
+  const leg = `<div class="legend">${l.map(i => `<span><i style="background:${COR_INV(i)}"></i>${esc(i.nome)} · ${esc(DEST[i.destino] || '')}</span>`).join('')}</div>`;
+  const aportes = `<div class="q-card"><h2>Aportes mês a mês</h2><p class="sub">O que aplicar em cada banco, pela divisão da sobra${linhas.some(r => l.some(i => r.por[i.id].rg)) ? '. Em laranja, o resgate para os balões' : ''}</p><div class="colchart">${linhas.map(r => { const rg = l.reduce((s, i) => s + r.por[i.id].rg, 0);
+    return `<div class="col${r.m === M ? ' cur' : ''}" title="${esc(nomeMes(r.m))}: ${l.map(i => esc(i.nome) + ' ' + esc(brl(r.por[i.id].ap))).join(' · ')}${rg ? ' · resgate ' + esc(brl(rg)) : ''}"><span class="t${rg ? ' neg' : ''}">${rg ? kV(-rg) : kV(r.ap)}</span><div class="stk">${l.map(i => r.por[i.id].ap ? `<i style="height:${r.por[i.id].ap / mxA * 110}px;background:${COR_INV(i)}"></i>` : '').join('')}${rg ? '<i style="height:6px;background:var(--negative)"></i>' : ''}</div><span class="m">${curto(r.m)}</span></div>`; }).join('')}</div>${leg}</div>`;
+  const saldos = `<div class="q-card"><h2>Saldo com rendimento</h2><p class="sub">Projeção com CDB 100% do CDI, antes do imposto de renda</p><div class="colchart">${linhas.map(r => `<div class="col${r.m === M ? ' cur' : ''}" title="${esc(nomeMes(r.m))}: ${esc(brl(r.bruto))} · rendeu ${esc(brl(r.rend))} no mês"><span class="t">${kV(r.bruto)}</span><div class="stk">${l.map(i => `<i style="height:${r.por[i.id].bruto / mxS * 110}px;background:${COR_INV(i)}"></i>`).join('')}</div><span class="m">${curto(r.m)}</span></div>`).join('')}</div>${leg}
+    <div class="kpis">${[['Rendimento até ' + curto(ult.m).toLowerCase() + '/' + ult.m.slice(2, 4), brl0(P.rendTot)], ['Saldo em ' + curto(ult.m).toLowerCase() + '/' + ult.m.slice(2, 4), brl0(ult.bruto)], ['Líquido de IR', brl0(ult.liq)]].map(([a, b]) => `<div><span class="cap">${a}</span><b>${b}</b></div>`).join('')}</div></div>`;
+  const tab = `<div class="q-card span"><h2>Mês a mês</h2><p class="sub">CDI de ${P.c.ini.toLocaleString('pt-BR')}% ao ano hoje, caindo até ${P.c.fim.toLocaleString('pt-BR')}% em ${esc(curto(ult.m).toLowerCase())}/${ult.m.slice(2, 4)} (expectativa do mercado). <button class="lnk" data-act="cdi">Mudar taxa</button></p>
+    <div class="set inv-t"><span></span>${l.map(i => `<span class="cap v">${esc(i.nome)}</span>`).join('')}<span class="cap v">Rendeu no mês</span><span class="cap v">Total</span></div>
+    ${linhas.map(r => `<div class="set inv-t"><b>${curto(r.m)}/${r.m.slice(2, 4)}</b>${l.map(i => { const x = r.por[i.id]; return `<span class="v">${brl0(x.bruto)}<small class="cap">${x.rg ? '−' + brl0(x.rg) + ' resgate' : x.ap ? '+' + brl0(x.ap) + ' aporte' : ''}</small></span>`; }).join('')}<span class="v">${brl(r.rend)}</span><b class="v">${brl0(r.bruto)}</b></div>`).join('')}
+    <p class="cap" style="margin-top:8px">Imposto de renda do CDB: 22,5% sobre o rendimento até 6 meses, 20% até 1 ano, 17,5% até 2 anos. É cobrado só quando você resgata. No resgate de novembro, o app já desconta o IR (cerca de ${brl0(P.irPago)}). Aplicações resgatadas com menos de 30 dias também pagam IOF.</p></div>`;
+  return `<div class="cols">${aportes}${saldos}${tab}</div>`;
 }
 function invForm(i) {
   abre(`<h2>${i ? 'Editar investimento' : 'Novo investimento'}</h2><label for="in">Nome</label><input id="in" class="q-field" value="${esc(i?.nome || '')}" placeholder="Ex.: Caixa" autofocus>
@@ -537,6 +584,8 @@ document.addEventListener('click', e => {
   if (a === 'desfazer') { const p = pagOf(ref, M); if (p) { apaga('pagamentos', p.id); toast('Marcação desfeita'); if (sheet.open && sform.dataset.grupo) abreGrupo(sform.dataset.grupo); } }
   if (a === 'grupo') abreGrupo(t.dataset.g);
   if (a === 'invNovo') invForm();
+  if (a === 'cdi') { const c = cdiCfg(); abre(`<h2>Taxa do CDI</h2><p class="cap">Usada para projetar os rendimentos. O CDI fica perto da Selic (0,10 ponto abaixo).</p><label for="ci">CDI hoje (% ao ano)</label><input id="ci" class="q-field" inputmode="decimal" value="${String(c.ini).replace('.', ',')}" autofocus><label for="cf">CDI esperado no fim do plano (% ao ano)</label><input id="cf" class="q-field" inputmode="decimal" value="${String(c.fim).replace('.', ',')}">`,
+    () => { const ini = num($('#ci').value), fim = num($('#cf').value); if (!ini || !fim) return false; gravaAjustes({ ...D.ajustes, cdi: { ini, fim } }); toast('Taxa do CDI atualizada'); }); }
   if (a === 'invEdit') invForm(invs().find(i => i.id === t.dataset.id));
   if (a === 'invMov') invMov(invs().find(i => i.id === t.dataset.id), t.dataset.t);
   if (a === 'invDel') { const l = invs().slice(), x = l.findIndex(i => i.id === t.dataset.id), i = l[x], m = (i.movs || []).find(y => y.id === t.dataset.m); if (!m) return;
