@@ -519,7 +519,7 @@ aplicaTema();
   $('#fEmail').onsubmit = async e => { e.preventDefault(); email = $('#email').value.trim(); $('#loginErr').textContent = '';
     const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.href.split('#')[0] } });
     if (error) { $('#loginErr').textContent = 'Não deu para enviar o código: ' + error.message; return; }
-    $('#fEmail').hidden = true; $('#fCodigo').hidden = false; $('#codMsg').textContent = `Enviamos um código para ${email}. Digite abaixo ou toque no link do e-mail.`; $('#codigo').focus(); };
+    $('#fEmail').hidden = true; $('#fCodigo').hidden = false; $('#codMsg').textContent = `Enviamos um link de acesso para ${email}. Abra o e-mail neste aparelho e toque em "Log In". Se o e-mail trouxer um código, digite abaixo.`; $('#codigo').focus(); };
   $('#fCodigo').onsubmit = async e => { e.preventDefault(); const { data: d, error } = await sb.auth.verifyOtp({ email, token: $('#codigo').value.trim(), type: 'email' });
     if (error) { $('#loginErr').textContent = 'Código inválido ou vencido. Peça outro.'; return; } user = d.user; LS('ultimoUsuario', { id: user.id, email: user.email }); entra(); };
   $('#trocaEmail').onclick = () => { $('#fEmail').hidden = false; $('#fCodigo').hidden = true; };

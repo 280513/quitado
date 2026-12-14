@@ -66,6 +66,11 @@ begin
   end loop;
 end $$;
 
+-- O app (usuário logado) pode ler e gravar; visitante sem login não acessa nada.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on contas, pagamentos, cartoes, compras, ajustes to authenticated;
+revoke all on contas, pagamentos, cartoes, compras, ajustes from anon;
+
 -- Mantém o projeto acordado: a tarefa semanal do GitHub chama esta função.
 create or replace function ping() returns text language sql security definer as $$ select 'ok' $$;
 grant execute on function ping() to anon;
